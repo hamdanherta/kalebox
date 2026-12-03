@@ -21,6 +21,13 @@ class Material extends Model
         'price' => 'decimal:2',
     ];
 
+    protected $appends = ['price_per_unit'];
+
+    public function getPricePerUnitAttribute()
+    {
+        return $this->price;
+    }
+
     public function category()
     {
         return $this->belongsTo(ProductCategory::class, 'category_id');

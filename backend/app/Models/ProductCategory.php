@@ -14,6 +14,13 @@ class ProductCategory extends Model
         'name',
     ];
 
+    protected $appends = ['slug'];
+
+    public function getSlugAttribute()
+    {
+        return strtolower((string) ($this->category_code ?? $this->id));
+    }
+
     public function products()
     {
         return $this->hasMany(Product::class, 'category_id');

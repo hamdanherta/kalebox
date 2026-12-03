@@ -34,9 +34,19 @@ class ProductController extends Controller
             });
         }
 
-        // Filter Kategori
+        // Filter Kategori (mendukung category_id atau category slug/code/id)
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
+        } elseif ($request->filled('category')) {
+            $catVal = $request->category;
+            if (is_numeric($catVal)) {
+                $query->where('category_id', (int)$catVal);
+            } else {
+                $query->whereHas('category', function ($q) use ($catVal) {
+                    $q->whereRaw('LOWER(category_code) = ?', [strtolower($catVal)])
+                      ->orWhere('name', 'like', "%{$catVal}%");
+                });
+            }
         }
 
         // Sorting
@@ -65,6 +75,32 @@ class ProductController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
+            'data' => $products,
+        ]);
+    }
+
+    /**
+     * Endpoint Publik: Produk Berdasarkan Kategori
+     */
+    public function byCategory(Request $request, $categoryId)
+    {
+        $query = Product::with(['category', 'material', 'images'])
+            ->where('is_active', true);
+
+        if (is_numeric($categoryId)) {
+            $query->where('category_id', (int)$categoryId);
+        } else {
+            $query->whereHas('category', function ($q) use ($categoryId) {
+                $q->whereRaw('LOWER(category_code) = ?', [strtolower($categoryId)]);
+            });
+        }
+
+        $products = $query->orderBy('created_at', 'desc')->paginate($request->get('per_page', 12));
+
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
             'data' => $products,
         ]);
     }
@@ -92,6 +128,7 @@ class ProductController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => [
                 'product' => $product,
                 'related_products' => $relatedProducts,
@@ -107,22 +144,55 @@ class ProductController extends Controller
         $query = Product::with(['category', 'material', 'images']);
 
         if ($request->filled('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%')
-                  ->orWhere('product_code', 'like', '%' . $request->search . '%');
+            $s = $request->search;
+            $query->where(function ($q) use ($s) {
+                $q->where('name', 'like', '%' . $s . '%')
+                  ->orWhere('product_code', 'like', '%' . $s . '%');
+            });
         }
 
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
+        } elseif ($request->filled('category')) {
+            $catVal = $request->category;
+            if (is_numeric($catVal)) {
+                $query->where('category_id', (int)$catVal);
+            } else {
+                $query->whereHas('category', function ($q) use ($catVal) {
+                    $q->whereRaw('LOWER(category_code) = ?', [strtolower($catVal)])
+                      ->orWhere('name', 'like', "%{$catVal}%");
+                });
+            }
         }
 
         if ($request->filled('is_active')) {
             $query->where('is_active', filter_var($request->is_active, FILTER_VALIDATE_BOOLEAN));
         }
 
-        $products = $query->orderBy('created_at', 'desc')->paginate($request->get('per_page', 15));
+        $sort = $request->get('sort', 'terbaru');
+        switch ($sort) {
+            case 'harga_termurah':
+                $query->orderBy('unit_price', 'asc');
+                break;
+            case 'harga_termahal':
+                $query->orderBy('unit_price', 'desc');
+                break;
+            case 'nama_asc':
+                $query->orderBy('name', 'asc');
+                break;
+            case 'nama_desc':
+                $query->orderBy('name', 'desc');
+                break;
+            default:
+                $query->orderBy('created_at', 'desc');
+                break;
+        }
+
+        $products = $query->paginate($request->get('per_page', 15));
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => $products,
         ]);
     }
@@ -162,11 +232,24 @@ class ProductController extends Controller
         ]);
 
         $count = Product::withTrashed()->count() + 1;
-        $code = 'PRD-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+        do {
+            $code = 'PRD-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+            $count++;
+        } while (Product::withTrashed()->where('product_code', $code)->exists());
 
         $coverPath = null;
+        $extraImages = [];
         if ($request->hasFile('cover_image')) {
             $coverPath = $this->imageService->convertToWebp($request->file('cover_image'), 'products', 2048, 88);
+        }
+        if ($request->hasFile('images')) {
+            $uploaded = $request->file('images');
+            if (!$coverPath && count($uploaded) > 0) {
+                $coverPath = $this->imageService->convertToWebp($uploaded[0], 'products', 2048, 88);
+                $extraImages = array_slice($uploaded, 1, 3);
+            } else {
+                $extraImages = array_slice($uploaded, 0, 3);
+            }
         }
 
         $product = Product::create([
@@ -182,9 +265,9 @@ class ProductController extends Controller
         ]);
 
         // Simpan Galeri (Maksimal 3 Gambar WebP)
-        if ($request->hasFile('gallery_images')) {
-            $images = $request->file('gallery_images');
-            foreach (array_slice($images, 0, 3) as $idx => $img) {
+        $galleryFiles = $request->hasFile('gallery_images') ? $request->file('gallery_images') : $extraImages;
+        if (!empty($galleryFiles)) {
+            foreach (array_slice($galleryFiles, 0, 3) as $idx => $img) {
                 $galleryPath = $this->imageService->convertToWebp($img, 'products', 2048, 88);
                 ProductImage::create([
                     'product_id' => $product->id,
@@ -198,6 +281,7 @@ class ProductController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Produk berhasil ditambahkan.',
             'data' => $product->load(['category', 'material', 'images']),
         ], 201);
@@ -211,6 +295,7 @@ class ProductController extends Controller
         $product = $product instanceof Product ? $product : Product::findOrFail($product);
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => $product->load(['category', 'material.finishings', 'material.cuttings', 'images']),
         ]);
     }
@@ -257,20 +342,29 @@ class ProductController extends Controller
             'is_active' => $request->get('is_active', $product->is_active),
         ];
 
+        $extraImages = [];
         if ($request->hasFile('cover_image')) {
             $this->imageService->deleteImage($product->cover_image);
             $data['cover_image'] = $this->imageService->convertToWebp($request->file('cover_image'), 'products', 2048, 88);
+        } elseif ($request->hasFile('images')) {
+            $uploaded = $request->file('images');
+            if (count($uploaded) > 0) {
+                $this->imageService->deleteImage($product->cover_image);
+                $data['cover_image'] = $this->imageService->convertToWebp($uploaded[0], 'products', 2048, 88);
+                $extraImages = array_slice($uploaded, 1, 3);
+            }
         }
 
         $product->update($data);
 
         // Jika ada unggahan galeri tambahan
-        if ($request->hasFile('gallery_images')) {
+        $galleryFiles = $request->hasFile('gallery_images') ? $request->file('gallery_images') : $extraImages;
+        if (!empty($galleryFiles)) {
             $currentCount = $product->images()->count();
             $availableSlots = 3 - $currentCount;
 
             if ($availableSlots > 0) {
-                $images = array_slice($request->file('gallery_images'), 0, $availableSlots);
+                $images = array_slice($galleryFiles, 0, $availableSlots);
                 foreach ($images as $idx => $img) {
                     $galleryPath = $this->imageService->convertToWebp($img, 'products', 2048, 88);
                     ProductImage::create([
@@ -286,6 +380,7 @@ class ProductController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Produk berhasil diperbarui.',
             'data' => $product->load(['category', 'material', 'images']),
         ]);
@@ -297,7 +392,7 @@ class ProductController extends Controller
     public function deleteGalleryImage(Product $product, ProductImage $image)
     {
         if ($image->product_id !== $product->id) {
-            return response()->json(['success' => false, 'message' => 'Gambar tidak sesuai dengan produk.'], 403);
+            return response()->json(['success' => false, 'status' => 'error', 'message' => 'Gambar tidak sesuai dengan produk.'], 403);
         }
 
         $this->imageService->deleteImage($image->image_path);
@@ -305,6 +400,7 @@ class ProductController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Foto galeri berhasil dihapus.',
         ]);
     }
@@ -320,6 +416,7 @@ class ProductController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Produk berhasil dihapus.',
         ]);
     }

@@ -17,6 +17,16 @@ class DivisionController extends Controller
         ]);
     }
 
+    public function show($division)
+    {
+        $division = $division instanceof Division ? $division : Division::withCount('positions')->findOrFail($division);
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'data' => $division,
+        ]);
+    }
+
     public function store(Request $request)
     {
         $request->validate(['name' => 'required|string|max:255|unique:divisions,name']);

@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Employee;
+use App\Models\EmployeeStatus;
 use App\Models\Position;
+use App\Models\Role;
 use App\Models\User;
+use App\Models\WorkSchedule;
 use App\Services\ImageService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -89,15 +92,22 @@ class EmployeeController extends Controller
 
         // Tentukan Role ID otomatis jika tidak diisi
         $roleId = $request->role_id;
+        if (empty($roleId) && $request->filled('role_name')) {
+            $roleId = Role::where('name', strtolower($request->role_name))->value('id');
+        }
         if (empty($roleId)) {
-            $pos = Position::find($request->position_id);
-            $posName = strtolower($pos?->name ?? '');
-            if (str_contains($posName, 'desain') || str_contains($posName, 'design')) {
-                $roleId = 4; // Design
+            $pos = Position::with('division')->find($request->position_id);
+            $posName = strtolower(($pos?->name ?? '') . ' ' . ($pos?->division?->name ?? ''));
+            if (str_contains($posName, 'keuangan') || str_contains($posName, 'finance') || str_contains($posName, 'akuntan')) {
+                $roleId = Role::where('name', 'keuangan')->value('id') ?? 7;
+            } elseif (str_contains($posName, 'desain') || str_contains($posName, 'design') || str_contains($posName, 'grafis')) {
+                $roleId = Role::where('name', 'design')->value('id') ?? 4;
+            } elseif (str_contains($posName, 'manager') || str_contains($posName, 'manajer')) {
+                $roleId = Role::where('name', 'manager')->value('id') ?? 2;
             } elseif (str_contains($posName, 'admin')) {
-                $roleId = 3; // Admin
+                $roleId = Role::where('name', 'admin')->value('id') ?? 3;
             } else {
-                $roleId = 5; // Staff Produksi
+                $roleId = Role::where('name', 'staff')->value('id') ?? 5;
             }
         }
 
@@ -141,6 +151,17 @@ class EmployeeController extends Controller
             $employeeIdNumber = "NIK-{$yearStr}-" . str_pad($user->id, 4, '0', STR_PAD_LEFT);
         }
 
+        $defaultStatusId = EmployeeStatus::value('id') ?? 1;
+        $startTime = $request->get('start_time', '08:00:00');
+        $endTime = $request->get('end_time', '17:00:00');
+        if ($request->filled('work_schedule_id')) {
+            $ws = WorkSchedule::find($request->work_schedule_id);
+            if ($ws) {
+                $startTime = $ws->start_time;
+                $endTime = $ws->end_time;
+            }
+        }
+
         $employee = Employee::create([
             'user_id' => $user->id,
             'employee_id_number' => $employeeIdNumber,
@@ -149,10 +170,10 @@ class EmployeeController extends Controller
             'address' => $request->get('address', 'Kota Jambi'),
             'domicile' => $request->get('domicile', 'Kota Jambi'),
             'position_id' => $request->position_id,
-            'employee_status_id' => $request->get('employee_status_id', 1),
+            'employee_status_id' => $request->get('employee_status_id') ?: $defaultStatusId,
             'hire_date' => $hireDate,
-            'start_time' => $request->get('start_time', '08:00:00'),
-            'end_time' => $request->get('end_time', '17:00:00'),
+            'start_time' => $startTime,
+            'end_time' => $endTime,
             'daily_salary' => $dailySalary,
             'profile_photo' => $photoPath,
             'emergency_contact' => $request->emergency_contact,
@@ -175,6 +196,7 @@ class EmployeeController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'phone' => 'required|string|max:20',
+            'email' => 'nullable|email|unique:users,email,' . ($employee->user_id ?? 'NULL'),
             'position_id' => 'required|exists:positions,id',
         ]);
 
@@ -196,6 +218,16 @@ class EmployeeController extends Controller
             $dailySalary = $request->daily_salary;
         }
 
+        $startTime = $request->get('start_time', $employee->start_time);
+        $endTime = $request->get('end_time', $employee->end_time);
+        if ($request->filled('work_schedule_id')) {
+            $ws = WorkSchedule::find($request->work_schedule_id);
+            if ($ws) {
+                $startTime = $ws->start_time;
+                $endTime = $ws->end_time;
+            }
+        }
+
         $employee->update([
             'name' => $request->name,
             'nik' => $request->get('nik', $employee->nik),
@@ -204,8 +236,8 @@ class EmployeeController extends Controller
             'position_id' => $request->position_id,
             'employee_status_id' => $request->get('employee_status_id', $employee->employee_status_id),
             'hire_date' => $request->get('hire_date', $employee->hire_date),
-            'start_time' => $request->get('start_time', $employee->start_time),
-            'end_time' => $request->get('end_time', $employee->end_time),
+            'start_time' => $startTime,
+            'end_time' => $endTime,
             'daily_salary' => $dailySalary,
             'profile_photo' => $photoPath,
             'emergency_contact' => $request->get('emergency_contact', $employee->emergency_contact),
@@ -225,6 +257,11 @@ class EmployeeController extends Controller
             }
             if ($request->filled('role_id')) {
                 $userUpdate['role_id'] = $request->role_id;
+            } elseif ($request->filled('role_name')) {
+                $resolvedRoleId = Role::where('name', strtolower($request->role_name))->value('id');
+                if ($resolvedRoleId) {
+                    $userUpdate['role_id'] = $resolvedRoleId;
+                }
             }
             if ($photoPath) {
                 $userUpdate['avatar'] = $photoPath;

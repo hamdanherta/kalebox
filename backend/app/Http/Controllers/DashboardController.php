@@ -66,14 +66,14 @@ class DashboardController extends Controller
             ];
 
             $data['attendance_today'] = [
-                'total_present' => Attendance::where('date', $today)->where('status', 'Masuk')->count(),
+                'total_present' => Attendance::where('date', $today)->whereIn('status', ['Masuk', 'Hadir'])->count(),
                 'total_late'    => Attendance::where('date', $today)->where('is_late', true)->count(),
-                'total_absent'  => Attendance::where('date', $today)->where('status', 'Tidak Masuk')->count(),
+                'total_absent'  => Attendance::where('date', $today)->whereIn('status', ['Tidak Masuk', 'Alpha'])->count(),
                 'total_leave'   => Attendance::where('date', $today)->whereIn('status', ['Izin', 'Sakit', 'Cuti'])->count(),
             ];
 
-            $data['total_revenue'] = (float) FinanceTransaction::where('type', 'Pemasukan')->sum('amount');
-            $data['total_expenses'] = (float) FinanceTransaction::where('type', 'Pengeluaran')->sum('amount');
+            $data['total_revenue'] = (float) FinanceTransaction::whereIn('type', ['income', 'Pemasukan'])->sum('amount');
+            $data['total_expenses'] = (float) FinanceTransaction::whereIn('type', ['expense', 'Pengeluaran'])->sum('amount');
 
             // Pengajuan Menunggu Persetujuan Pimpinan
             $data['pending_approvals'] = [
@@ -158,6 +158,30 @@ class DashboardController extends Controller
                 ->where('status', Order::STATUS_SIAP)
                 ->with(['product', 'client'])
                 ->get();
+        }
+
+        // 5. STATS KHUSUS KEUANGAN (Role 7)
+        elseif ($user->isKeuangan()) {
+            $monthStart = Carbon::now()->startOfMonth()->toDateString();
+            $monthEnd = Carbon::now()->endOfMonth()->toDateString();
+
+            $data['total_revenue'] = (float) FinanceTransaction::whereIn('type', ['income', 'Pemasukan'])->sum('amount');
+            $data['total_expenses'] = (float) FinanceTransaction::whereIn('type', ['expense', 'Pengeluaran'])->sum('amount');
+            $data['this_month_income'] = (float) FinanceTransaction::whereIn('type', ['income', 'Pemasukan'])
+                ->whereBetween('transaction_date', [$monthStart, $monthEnd])->sum('amount');
+            $data['this_month_expense'] = (float) FinanceTransaction::whereIn('type', ['expense', 'Pengeluaran'])
+                ->whereBetween('transaction_date', [$monthStart, $monthEnd])->sum('amount');
+            $data['pending_payments_count'] = Order::whereIn('payment_status', [
+                'Menunggu Verifikasi', 'menunggu_verifikasi', 'Menunggu Pembayaran DP', 'Menunggu Pembayaran Lunas'
+            ])->count();
+            $data['orders_summary'] = [
+                'total'    => Order::count(),
+                'masuk'    => Order::where('status', Order::STATUS_MASUK)->count(),
+                'diproses' => Order::where('status', Order::STATUS_DIPROSES)->count(),
+                'revisi'   => Order::where('status', Order::STATUS_REVISI)->count(),
+                'dicetak'  => Order::where('status', Order::STATUS_DICETAK)->count(),
+                'siap'     => Order::where('status', Order::STATUS_SIAP)->count(),
+            ];
         }
 
         // =========================================================================
@@ -257,7 +281,7 @@ class DashboardController extends Controller
                 ->get();
 
             $data['my_monthly_summary'] = [
-                'hadir'     => $monthAttendances->where('status', 'Masuk')->count(),
+                'hadir'     => $monthAttendances->filter(fn($a) => in_array($a->status, ['Masuk', 'Hadir']))->count(),
                 'terlambat' => $monthAttendances->where('is_late', true)->count(),
                 'dispensasi'=> LeaveRequest::where('employee_id', $employeeId)
                     ->where('status', 'disetujui')
@@ -341,7 +365,7 @@ class DashboardController extends Controller
         foreach ($designOrders as $order) {
             $clientName = $order->customer_name ?: ($order->client?->name ?: ($order->member?->name ?: 'Pelanggan'));
             $revNote = ($order->status === Order::STATUS_REVISI && $order->revisions->isNotEmpty())
-                ? 'Catatan Revisi: ' . $order->revisions->first()->notes
+                ? 'Catatan Revisi: ' . ($order->revisions->first()->revision_notes ?? '-')
                 : 'Jumlah: ' . $order->quantity . ' pcs';
 
             $myAssignedTasks[] = [
@@ -417,10 +441,10 @@ class DashboardController extends Controller
         }
 
         // 4. Tugas Tanggung Jawab Operasional Admin (Verifikasi Pesanan Baru & Review Desain)
-        if ($user->isAdmin() || $user->isOwner() || $user->isManager()) {
+        if ($user->isAdmin() || $user->isOwner() || $user->isManager() || $user->isKeuangan()) {
             $adminPendingOrders = Order::where(function($q) {
                     $q->where('status', Order::STATUS_MASUK)
-                      ->orWhere('payment_status', 'menunggu_verifikasi');
+                      ->orWhereIn('payment_status', ['Menunggu Verifikasi', 'menunggu_verifikasi']);
                 })
                 ->with(['product', 'client'])
                 ->limit(10)
@@ -455,7 +479,8 @@ class DashboardController extends Controller
             }
 
             // A. Revisi dari Klien yang masuk ke Admin (Klien -> Admin)
-            $clientRevisions = \App\Models\OrderRevision::where('status', 'menunggu_admin')
+            if ($user->isAdmin() || $user->isOwner() || $user->isManager()) {
+            $clientRevisions = \App\Models\OrderRevision::whereIn('status', ['menunggu_admin', 'menunggu_tindakan'])
                 ->with(['order.product', 'order.client', 'order.designer'])
                 ->get();
             foreach ($clientRevisions as $rev) {
@@ -583,6 +608,7 @@ class DashboardController extends Controller
                     'customer_name'    => $order->customer_name ?: ($order->client?->name ?? 'Pelanggan'),
                     'created_at'       => $order->updated_at?->diffForHumans() ?? '',
                 ];
+            }
             }
         }
 

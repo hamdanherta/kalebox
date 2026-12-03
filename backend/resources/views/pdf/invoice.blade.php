@@ -175,7 +175,7 @@
 
     <div class="footer">
         <p>Terima kasih atas kepercayaan Anda memesan kemasan di <strong>{{ $company_name }}</strong>.</p>
-        <p>Pantau perkembangan pesanan Anda secara online di: <em>http://localhost:5173/pesanan/{{ $order->tracking_token }}</em></p>
+        <p>Pantau perkembangan pesanan Anda secara online di: <em>{{ rtrim(env('FRONTEND_URL', 'http://192.168.1.50:5173'), '/') }}/pesanan/{{ $order->tracking_token }}</em></p>
     </div>
 </body>
 </html>

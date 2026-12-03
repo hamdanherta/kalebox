@@ -10,10 +10,12 @@ import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import Textarea from '../../components/common/Textarea';
 import Modal from '../../components/common/Modal';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { Table, Pagination } from '../../components/common/Table';
 import { Skeleton } from '../../components/common/Skeleton';
 import EmptyState from '../../components/common/EmptyState';
 import { openPdfDocument } from '../../utils/pdfDownloader';
+import { getImageUrl } from '../../utils/imageUrl';
 import {
   ShoppingBag,
   Search,
@@ -39,6 +41,8 @@ import {
   Play,
   RotateCcw,
   Send,
+  Edit2,
+  Trash2,
 } from 'lucide-react';
 
 export const OrdersPage = () => {
@@ -124,6 +128,42 @@ export const OrdersPage = () => {
   });
   const [isCreatingOrder, setIsCreatingOrder] = useState(false);
 
+  // Payment Verification Modal state
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [paymentStatusInput, setPaymentStatusInput] = useState('Lunas');
+  const [paymentAmountInput, setPaymentAmountInput] = useState(0);
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
+
+  // Edit & Delete Order state
+  const [editOrderModalOpen, setEditOrderModalOpen] = useState(false);
+  const [editOrderForm, setEditOrderForm] = useState({
+    customer_name: '',
+    customer_phone: '',
+    customer_email: '',
+    quantity: 1,
+    finishing_id: '',
+    cutting_id: '',
+    handover_type: 'Ambil Sendiri',
+    shipping_address: '',
+    notes: '',
+  });
+  const [isUpdatingOrder, setIsUpdatingOrder] = useState(false);
+  const [deleteDialog, setDeleteDialog] = useState({ isOpen: false, id: null, number: '' });
+  const [isDeletingOrder, setIsDeletingOrder] = useState(false);
+
+  const openOrderDetail = async (ord) => {
+    setSelectedOrder(ord);
+    setDetailModalOpen(true);
+    try {
+      const res = await api.get(`/orders/${ord.id}`);
+      if (res.data?.success || res.data?.status === 'success') {
+        setSelectedOrder(res.data.data);
+      }
+    } catch {
+      // keep existing
+    }
+  };
+
   const fetchOrders = async () => {
     setIsLoading(true);
     try {
@@ -132,22 +172,22 @@ export const OrdersPage = () => {
       if (searchQuery) url += `&search=${encodeURIComponent(searchQuery)}`;
 
       const res = await api.get(url);
-      if (res.data?.status === 'success') {
+      if (res.data?.success || res.data?.status === 'success') {
         const orderData = res.data.data;
-        setOrders(orderData.data || []);
+        const list = orderData?.data || (Array.isArray(orderData) ? orderData : []);
+        setOrders(list);
         setMeta({
-          current_page: orderData.current_page || 1,
-          last_page: orderData.last_page || 1,
-          total: orderData.total || 0,
+          current_page: orderData?.current_page || 1,
+          last_page: orderData?.last_page || 1,
+          total: orderData?.total || list.length,
         });
 
         // Check if query param ?id=xx exists to auto open modal
         const paramId = searchParams.get('id');
         if (paramId) {
-          const match = (orderData.data || []).find((o) => o.id === Number(paramId));
+          const match = list.find((o) => o.id === Number(paramId));
           if (match) {
-            setSelectedOrder(match);
-            setDetailModalOpen(true);
+            openOrderDetail(match);
           }
         }
       }
@@ -161,10 +201,13 @@ export const OrdersPage = () => {
   const fetchEmployees = async () => {
     try {
       const res = await api.get('/employees?per_page=100');
-      if (res.data?.status === 'success') {
+      if (res.data?.success || res.data?.status === 'success') {
         const emps = res.data.data?.data || res.data.data || [];
-        setDesigners(emps.filter((e) => e.role?.name === 'Desain' || e.user?.role?.name === 'Desain'));
-        setStaffs(emps.filter((e) => e.role?.name === 'Staff' || e.user?.role?.name === 'Staff'));
+        const getRoleName = (e) => (e.role?.name || e.user?.role?.name || '').toLowerCase();
+        const designList = emps.filter((e) => ['design', 'desain'].includes(getRoleName(e)));
+        const staffList = emps.filter((e) => ['staff', 'produksi'].includes(getRoleName(e)));
+        setDesigners(designList.length > 0 ? designList : emps);
+        setStaffs(staffList.length > 0 ? staffList : emps);
       }
     } catch {
       // quiet
@@ -174,19 +217,18 @@ export const OrdersPage = () => {
   const fetchMasters = async () => {
     try {
       const [prodRes, matRes, finRes, cutRes, venRes] = await Promise.all([
-        api.get('/products?per_page=100'),
-        api.get('/materials'),
-        api.get('/finishings'),
-        api.get('/cuttings'),
-        api.get('/vendors'),
+        api.get('/products?per_page=100').catch(() => ({ data: {} })),
+        api.get('/materials/all').catch(() => api.get('/materials').catch(() => ({ data: {} }))),
+        api.get('/finishings/all').catch(() => api.get('/finishings').catch(() => ({ data: {} }))),
+        api.get('/cuttings/all').catch(() => api.get('/cuttings').catch(() => ({ data: {} }))),
+        api.get('/vendors?per_page=100').catch(() => ({ data: {} })),
       ]);
-      if (prodRes.data?.status === 'success') setProducts(prodRes.data.data?.data || []);
-      if (matRes.data?.status === 'success') setMaterials(matRes.data.data || []);
-      if (finRes.data?.status === 'success') setFinishings(finRes.data.data || []);
-      if (cutRes.data?.status === 'success') setCuttings(cutRes.data.data || []);
-      if (venRes.data?.status === 'success' || venRes.data?.data) {
-        setVendors(venRes.data.data?.data || venRes.data.data || []);
-      }
+      const unwrap = (r) => r?.data?.data?.data || r?.data?.data || [];
+      setProducts(unwrap(prodRes));
+      setMaterials(unwrap(matRes));
+      setFinishings(unwrap(finRes));
+      setCuttings(unwrap(cutRes));
+      setVendors(unwrap(venRes));
     } catch {
       // quiet
     }
@@ -198,18 +240,93 @@ export const OrdersPage = () => {
     fetchMasters();
   }, [page, selectedStatus, searchQuery]);
 
-  const handleVerifyPayment = async (orderId) => {
+  const handleOpenVerifyPayment = (order) => {
+    setSelectedOrder(order);
+    const total = Number(order.total_price || order.total_amount || 0);
+    setPaymentStatusInput('Lunas');
+    setPaymentAmountInput(total);
+    setPaymentModalOpen(true);
+  };
+
+  const handleVerifyPayment = async (e) => {
+    e.preventDefault();
+    if (!selectedOrder) return;
+    setIsVerifyingPayment(true);
     try {
-      const res = await api.put(`/orders/${orderId}/verify-payment`);
-      if (res.data?.status === 'success') {
+      const res = await api.put(`/orders/${selectedOrder.id}/verify-payment`, {
+        status: paymentStatusInput,
+        paid_amount: Number(paymentAmountInput || 0),
+      });
+      if (res.data?.success || res.data?.status === 'success') {
         addToast('Pembayaran berhasil diverifikasi!', 'success');
+        setPaymentModalOpen(false);
         fetchOrders();
-        if (selectedOrder?.id === orderId) {
-          setSelectedOrder(res.data.data);
-        }
+        setSelectedOrder(res.data.data);
       }
     } catch (err) {
       addToast(err.response?.data?.message || 'Gagal memverifikasi pembayaran', 'error');
+    } finally {
+      setIsVerifyingPayment(false);
+    }
+  };
+
+  const handleOpenEditOrder = (order) => {
+    setSelectedOrder(order);
+    setEditOrderForm({
+      customer_name: order.customer_name || order.client?.name || '',
+      customer_phone: order.customer_phone || order.client?.phone || '',
+      customer_email: order.customer_email || order.client?.email || '',
+      quantity: order.quantity || 1,
+      finishing_id: order.finishing_id || '',
+      cutting_id: order.cutting_id || '',
+      handover_type: order.handover_type || 'Ambil Sendiri',
+      shipping_address: order.shipping_address || '',
+      notes: order.notes || '',
+    });
+    setEditOrderModalOpen(true);
+  };
+
+  const handleUpdateOrder = async (e) => {
+    e.preventDefault();
+    if (!selectedOrder) return;
+    setIsUpdatingOrder(true);
+    try {
+      const payload = {
+        ...editOrderForm,
+        finishing_id: editOrderForm.finishing_id || null,
+        cutting_id: editOrderForm.cutting_id || null,
+        quantity: Number(editOrderForm.quantity),
+      };
+      const res = await api.put(`/orders/${selectedOrder.id}`, payload);
+      if (res.data?.success || res.data?.status === 'success') {
+        addToast('Data pesanan berhasil diperbarui!', 'success');
+        setEditOrderModalOpen(false);
+        setSelectedOrder(res.data.data);
+        fetchOrders();
+      }
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Gagal memperbarui pesanan', 'error');
+    } finally {
+      setIsUpdatingOrder(false);
+    }
+  };
+
+  const handleDeleteOrder = async () => {
+    if (!deleteDialog.id) return;
+    setIsDeletingOrder(true);
+    try {
+      await api.delete(`/orders/${deleteDialog.id}`);
+      addToast('Pesanan berhasil dihapus!', 'success');
+      setDeleteDialog({ isOpen: false, id: null, number: '' });
+      if (selectedOrder?.id === deleteDialog.id) {
+        setDetailModalOpen(false);
+        setSelectedOrder(null);
+      }
+      fetchOrders();
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Gagal menghapus pesanan', 'error');
+    } finally {
+      setIsDeletingOrder(false);
     }
   };
 
@@ -225,7 +342,7 @@ export const OrdersPage = () => {
         is_high_priority: isHighPriority,
       });
 
-      if (res.data?.status === 'success') {
+      if (res.data?.success || res.data?.status === 'success') {
         addToast('Penugasan tim berhasil disimpan!', 'success');
         setAssignModalOpen(false);
         fetchOrders();
@@ -264,14 +381,14 @@ export const OrdersPage = () => {
     try {
       const formData = new FormData();
       formData.append('preview_image', designPreviewFile);
-      if (designSourceFile) formData.append('source_file', designSourceFile);
+      if (designSourceFile) formData.append('file_master', designSourceFile);
       formData.append('notes', designNotes);
 
       const res = await api.post(`/orders/${selectedOrder.id}/submit-design`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      if (res.data?.status === 'success') {
+      if (res.data?.success || res.data?.status === 'success') {
         addToast('Desain berhasil diunggah untuk peninjauan Admin!', 'success');
         setDesignModalOpen(false);
         setDesignPreviewFile(null);
@@ -444,7 +561,7 @@ export const OrdersPage = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {/* View mode toggle */}
           <div className="bg-[#F0F6FB] p-1 rounded-[16px] flex items-center">
             <button
@@ -549,18 +666,21 @@ export const OrdersPage = () => {
                   </div>
                 </td>
                 <td className="py-4 px-6">
-                  <p className="font-bold text-[#004582]">{ord.client?.name || '-'}</p>
-                  <p className="text-[11px] text-slate-400">{ord.client?.company_name || ord.client?.phone}</p>
+                  <p className="font-bold text-[#004582]">{ord.customer_name || ord.client?.name || '-'}</p>
+                  <p className="text-[11px] text-slate-400">{ord.customer_phone || ord.client?.phone}</p>
                 </td>
                 <td className="py-4 px-6">
                   <p className="font-bold text-[#004582]">{ord.product?.name || '-'}</p>
                   <p className="text-[11px] text-slate-500">
-                    {ord.custom_length_cm}x{ord.custom_width_cm}x{ord.custom_height_cm} cm
+                    {ord.product?.material?.name || ord.category?.name || 'Kemasan Custom'} • {ord.finishing?.name || 'Standar'}
                   </p>
                 </td>
                 <td className="py-4 px-6 font-bold text-[#004582]">{ord.quantity} pcs</td>
                 <td className="py-4 px-6 font-extrabold text-[#DE0E86]">
-                  Rp {Number(ord.total_amount).toLocaleString('id-ID')}
+                  <div>
+                    <span>Rp {Number(ord.total_price || ord.total_amount || 0).toLocaleString('id-ID')}</span>
+                    <span className="block text-[10px] font-semibold text-slate-500">{ord.payment_status || 'Belum Dibayar'}</span>
+                  </div>
                 </td>
                 <td className="py-4 px-6">
                   <Badge
@@ -585,16 +705,32 @@ export const OrdersPage = () => {
                 <td className="py-4 px-6">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <button
-                      onClick={() => {
-                        setSelectedOrder(ord);
-                        setDetailModalOpen(true);
-                      }}
+                      onClick={() => openOrderDetail(ord)}
                       className="p-2 rounded-[12px] bg-[#F0F6FB] text-[#004582] hover:bg-[#DE0E86] hover:text-white transition-all font-bold text-xs inline-flex items-center gap-1"
                       title="Lihat Detail Pesanan"
                     >
                       <Eye className="w-3.5 h-3.5" />
                       <span>Detail</span>
                     </button>
+
+                    {['owner', 'manager', 'admin'].includes(role) && (
+                      <>
+                        <button
+                          onClick={() => handleOpenEditOrder(ord)}
+                          className="p-2 rounded-[12px] bg-[#F0F6FB] text-[#004582] hover:bg-[#004582] hover:text-white transition-all font-bold text-xs inline-flex items-center"
+                          title="Edit Pesanan"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setDeleteDialog({ isOpen: true, id: ord.id, number: ord.order_number })}
+                          className="p-2 rounded-[12px] bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition-all font-bold text-xs inline-flex items-center"
+                          title="Hapus Pesanan"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
 
                     {/* Desainer: Mulai Kerjakan */}
                     {ord.status === 'Pesanan Diterima' && (role === 'design' || ['owner', 'manager', 'admin'].includes(role)) && (
@@ -700,10 +836,7 @@ export const OrdersPage = () => {
                   {columnOrders.map((ord) => (
                     <div
                       key={ord.id}
-                      onClick={() => {
-                        setSelectedOrder(ord);
-                        setDetailModalOpen(true);
-                      }}
+                      onClick={() => openOrderDetail(ord)}
                       className="bg-white p-4 rounded-[20px] shadow-sm hover:shadow-card cursor-pointer transition-all duration-200 text-left space-y-2.5 border border-transparent"
                     >
                       <div className="flex justify-between items-start">
@@ -833,14 +966,25 @@ export const OrdersPage = () => {
               {/* Quick Actions Bar */}
               <div className="flex flex-wrap items-center gap-3 p-4 bg-[#F0F6FB] rounded-[24px]">
                 {/* Payment verification action */}
-                {selectedOrder.status === 'Pesanan Telah Masuk' && ['owner', 'manager', 'admin'].includes(role) && (
+                {['owner', 'manager', 'admin', 'keuangan'].includes(role) && selectedOrder.payment_status !== 'Lunas' && (
                   <Button
                     variant="primary"
                     size="sm"
-                    onClick={() => handleVerifyPayment(selectedOrder.id)}
+                    onClick={() => handleOpenVerifyPayment(selectedOrder)}
                     icon={CheckCircle2}
                   >
                     Verifikasi Pembayaran
+                  </Button>
+                )}
+
+                {['owner', 'manager', 'admin'].includes(role) && (
+                  <Button
+                    variant="light"
+                    size="sm"
+                    onClick={() => handleOpenEditOrder(selectedOrder)}
+                    icon={Edit2}
+                  >
+                    Edit Pesanan
                   </Button>
                 )}
 
@@ -1025,13 +1169,14 @@ export const OrdersPage = () => {
                 </h4>
                 <div className="space-y-1.5 text-slate-700">
                   <p><strong>Model Box:</strong> {selectedOrder.product?.name}</p>
-                  <p><strong>Ukuran:</strong> {selectedOrder.custom_length_cm} x {selectedOrder.custom_width_cm} x {selectedOrder.custom_height_cm} cm</p>
-                  <p><strong>Kertas:</strong> {selectedOrder.material?.name || '-'}</p>
+                  <p><strong>Kategori:</strong> {selectedOrder.category?.name || '-'}</p>
+                  <p><strong>Kertas / Bahan:</strong> {selectedOrder.product?.material?.name || selectedOrder.material?.name || '-'}</p>
                   <p><strong>Finishing:</strong> {selectedOrder.finishing?.name || 'Tanpa Finishing'}</p>
                   <p><strong>Cutting:</strong> {selectedOrder.cutting?.name || 'Standard'}</p>
                   <p><strong>Jumlah:</strong> {selectedOrder.quantity} pcs</p>
+                  <p><strong>Pembayaran:</strong> {selectedOrder.payment_status || 'Belum Dibayar'} (Dibayar: Rp {Number(selectedOrder.paid_amount || 0).toLocaleString('id-ID')})</p>
                   <p className="text-sm font-extrabold text-[#DE0E86] pt-1">
-                    Total: Rp {Number(selectedOrder.total_amount).toLocaleString('id-ID')}
+                    Total: Rp {Number(selectedOrder.total_price || selectedOrder.total_amount || 0).toLocaleString('id-ID')}
                   </p>
                 </div>
               </div>
@@ -1069,7 +1214,7 @@ export const OrdersPage = () => {
                 </h4>
                 <div className="max-w-xs rounded-[16px] overflow-hidden bg-white p-2 shadow-sm">
                   <img
-                    src={selectedOrder.payment_proof}
+                    src={getImageUrl(selectedOrder.payment_proof)}
                     alt="Bukti Transfer"
                     className="w-full h-auto object-cover rounded-[12px]"
                   />
@@ -1087,8 +1232,8 @@ export const OrdersPage = () => {
                   {selectedOrder.designs.map((des) => (
                     <div key={des.id} className="bg-white p-3 rounded-[18px] space-y-2">
                       <div className="flex justify-between items-center font-bold text-[#004582]">
-                        <span>Versi #{des.version}</span>
-                        {des.is_approved ? (
+                        <span>Versi #{des.version_number || des.version}</span>
+                        {(des.status === 'disetujui' || des.is_approved) ? (
                           <Badge variant="success" size="sm">ACC Klien</Badge>
                         ) : (
                           <Badge variant="warning" size="sm">Review</Badge>
@@ -1096,7 +1241,7 @@ export const OrdersPage = () => {
                       </div>
                       {des.preview_image && (
                         <div className="aspect-video w-full rounded-[14px] overflow-hidden bg-slate-50">
-                          <img src={des.preview_image} alt="Preview" className="w-full h-full object-contain" />
+                          <img src={getImageUrl(des.preview_image)} alt="Preview" className="w-full h-full object-contain" />
                         </div>
                       )}
                       {des.notes && <p className="text-slate-500">{des.notes}</p>}
@@ -1293,7 +1438,7 @@ export const OrdersPage = () => {
             >
               <option value="">Pilih Bahan...</option>
               {materials.map((m) => (
-                <option key={m.id} value={m.id}>{m.name} ({m.grammage} gsm)</option>
+                <option key={m.id} value={m.id}>{m.name} (Rp {Number(m.price || m.price_per_unit || 0).toLocaleString('id-ID')})</option>
               ))}
             </Select>
 
@@ -1440,8 +1585,8 @@ export const OrdersPage = () => {
         <form onSubmit={handleConfirmSendToPrint} className="space-y-4 text-left">
           <div className="p-3 bg-[#F0F6FB] rounded-[18px] text-xs space-y-1 text-slate-700">
             <p><strong>Klien:</strong> {selectedOrder?.customer_name || selectedOrder?.client?.name}</p>
-            <p><strong>Spesifikasi:</strong> {selectedOrder?.product?.name} ({selectedOrder?.custom_length_cm}x{selectedOrder?.custom_width_cm}x{selectedOrder?.custom_height_cm} cm)</p>
-            <p><strong>Bahan:</strong> {selectedOrder?.material?.name || '-'} • <strong>Finishing:</strong> {selectedOrder?.finishing?.name || 'Tanpa Finishing'}</p>
+            <p><strong>Spesifikasi:</strong> {selectedOrder?.product?.name} ({selectedOrder?.quantity} pcs)</p>
+            <p><strong>Bahan:</strong> {selectedOrder?.product?.material?.name || selectedOrder?.material?.name || '-'} • <strong>Finishing:</strong> {selectedOrder?.finishing?.name || 'Tanpa Finishing'}</p>
           </div>
 
           <Select
@@ -1519,6 +1664,150 @@ export const OrdersPage = () => {
           </Button>
         </form>
       </Modal>
+
+      {/* Verifikasi Pembayaran Modal */}
+      <Modal
+        isOpen={paymentModalOpen}
+        onClose={() => setPaymentModalOpen(false)}
+        title="Verifikasi Pembayaran Pesanan"
+        subtitle={`Pesanan #${selectedOrder?.order_number} • Total Tagihan: Rp ${Number(selectedOrder?.total_price || selectedOrder?.total_amount || 0).toLocaleString('id-ID')}`}
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleVerifyPayment} className="space-y-4 text-left">
+          <Select
+            label="Status Pembayaran"
+            required
+            value={paymentStatusInput}
+            onChange={(e) => {
+              const st = e.target.value;
+              setPaymentStatusInput(st);
+              const total = Number(selectedOrder?.total_price || selectedOrder?.total_amount || 0);
+              if (st === 'Lunas') setPaymentAmountInput(total);
+              else if (st === 'DP 50%') setPaymentAmountInput(Math.round(total * 0.5));
+              else setPaymentAmountInput(0);
+            }}
+          >
+            <option value="Lunas">Lunas (100%)</option>
+            <option value="DP 50%">DP 50%</option>
+            <option value="Belum Dibayar">Belum Dibayar</option>
+          </Select>
+
+          <Input
+            label="Total Nominal Sudah Dibayar (Rp)"
+            type="number"
+            min={0}
+            required
+            value={paymentAmountInput}
+            onChange={(e) => setPaymentAmountInput(e.target.value)}
+          />
+
+          <Button type="submit" variant="primary" className="w-full" isLoading={isVerifyingPayment} icon={CheckCircle2}>
+            Simpan Verifikasi Pembayaran
+          </Button>
+        </form>
+      </Modal>
+
+      {/* Edit Pesanan Modal */}
+      <Modal
+        isOpen={editOrderModalOpen}
+        onClose={() => setEditOrderModalOpen(false)}
+        title={`Edit Pesanan #${selectedOrder?.order_number || ''}`}
+        maxWidth="max-w-lg"
+      >
+        <form onSubmit={handleUpdateOrder} className="space-y-4 text-left">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Nama Klien"
+              required
+              value={editOrderForm.customer_name}
+              onChange={(e) => setEditOrderForm({ ...editOrderForm, customer_name: e.target.value })}
+            />
+            <Input
+              label="No. WhatsApp"
+              required
+              value={editOrderForm.customer_phone}
+              onChange={(e) => setEditOrderForm({ ...editOrderForm, customer_phone: e.target.value })}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Email Klien"
+              type="email"
+              value={editOrderForm.customer_email}
+              onChange={(e) => setEditOrderForm({ ...editOrderForm, customer_email: e.target.value })}
+            />
+            <Input
+              label="Jumlah (pcs)"
+              type="number"
+              min={1}
+              required
+              value={editOrderForm.quantity}
+              onChange={(e) => setEditOrderForm({ ...editOrderForm, quantity: e.target.value })}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select
+              label="Finishing"
+              value={editOrderForm.finishing_id}
+              onChange={(e) => setEditOrderForm({ ...editOrderForm, finishing_id: e.target.value })}
+            >
+              <option value="">Tanpa Finishing</option>
+              {finishings.map((f) => (
+                <option key={f.id} value={f.id}>{f.name}</option>
+              ))}
+            </Select>
+            <Select
+              label="Cutting"
+              value={editOrderForm.cutting_id}
+              onChange={(e) => setEditOrderForm({ ...editOrderForm, cutting_id: e.target.value })}
+            >
+              <option value="">Standar</option>
+              {cuttings.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </Select>
+          </div>
+
+          <Select
+            label="Metode Penyerahan"
+            value={editOrderForm.handover_type}
+            onChange={(e) => setEditOrderForm({ ...editOrderForm, handover_type: e.target.value })}
+          >
+            <option value="Ambil Sendiri">Ambil Sendiri</option>
+            <option value="Dikirim">Dikirim</option>
+          </Select>
+
+          <Textarea
+            label="Alamat Pengiriman"
+            rows={2}
+            value={editOrderForm.shipping_address}
+            onChange={(e) => setEditOrderForm({ ...editOrderForm, shipping_address: e.target.value })}
+          />
+
+          <Textarea
+            label="Catatan Pesanan"
+            rows={2}
+            value={editOrderForm.notes}
+            onChange={(e) => setEditOrderForm({ ...editOrderForm, notes: e.target.value })}
+          />
+
+          <Button type="submit" variant="primary" className="w-full" isLoading={isUpdatingOrder}>
+            Simpan Perubahan Pesanan
+          </Button>
+        </form>
+      </Modal>
+
+      {/* Delete Order Confirmation */}
+      <ConfirmDialog
+        isOpen={deleteDialog.isOpen}
+        onClose={() => setDeleteDialog({ isOpen: false, id: null, number: '' })}
+        onConfirm={handleDeleteOrder}
+        title="Hapus Pesanan?"
+        message={`Apakah Anda yakin ingin menghapus pesanan #${deleteDialog.number}?`}
+        isLoading={isDeletingOrder}
+      />
     </div>
   );
 };

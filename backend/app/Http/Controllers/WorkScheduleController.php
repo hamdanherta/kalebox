@@ -17,6 +17,16 @@ class WorkScheduleController extends Controller
         ]);
     }
 
+    public function show($workSchedule)
+    {
+        $workSchedule = $workSchedule instanceof WorkSchedule ? $workSchedule : WorkSchedule::findOrFail($workSchedule);
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'data' => $workSchedule,
+        ]);
+    }
+
     public function getDefault()
     {
         return response()->json([

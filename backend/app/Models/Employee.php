@@ -32,6 +32,13 @@ class Employee extends Model
         'daily_salary' => 'decimal:2',
     ];
 
+    protected $appends = ['basic_salary'];
+
+    public function getBasicSalaryAttribute()
+    {
+        return round((float) ($this->daily_salary ?? 0) * 25, 2);
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

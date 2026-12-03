@@ -25,6 +25,7 @@ class QrisSettingController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => $qris,
         ]);
     }
@@ -33,7 +34,18 @@ class QrisSettingController extends Controller
     {
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => QrisSetting::orderBy('created_at', 'desc')->get(),
+        ]);
+    }
+
+    public function show($qris)
+    {
+        $qris = $qris instanceof QrisSetting ? $qris : QrisSetting::findOrFail($qris);
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'data' => $qris,
         ]);
     }
 
@@ -61,6 +73,7 @@ class QrisSettingController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data QRIS berhasil disimpan.',
             'data' => $qris,
         ], 201);
@@ -76,6 +89,7 @@ class QrisSettingController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'QRIS aktif berhasil diperbarui.',
             'data' => $qris,
         ]);
@@ -89,6 +103,7 @@ class QrisSettingController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data QRIS berhasil dihapus.',
         ]);
     }

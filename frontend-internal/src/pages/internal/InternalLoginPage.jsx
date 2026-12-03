@@ -48,7 +48,7 @@ export const InternalLoginPage = () => {
             Portal Manajemen Kalebox
           </h1>
           <p className="text-xs text-slate-500 font-medium">
-            Khusus Owner, Manajer Operasional, Admin Kantor, Desainer, dan Staff Pabrik.
+            Khusus Owner, Manajer Operasional, Admin Kantor, Desainer, Keuangan, dan Staff Produksi.
           </p>
         </div>
 

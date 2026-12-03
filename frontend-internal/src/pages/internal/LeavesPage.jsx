@@ -9,10 +9,12 @@ import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import Textarea from '../../components/common/Textarea';
 import Modal from '../../components/common/Modal';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { Table } from '../../components/common/Table';
 import { Skeleton } from '../../components/common/Skeleton';
 import EmptyState from '../../components/common/EmptyState';
-import { CalendarDays, Clock, Plus, CheckCircle2, XCircle, FileText, ExternalLink } from 'lucide-react';
+import { getImageUrl } from '../../utils/imageUrl';
+import { CalendarDays, Clock, Plus, CheckCircle2, XCircle, FileText, ExternalLink, Trash2 } from 'lucide-react';
 
 export const LeavesPage = () => {
   const { user, role } = useAuth();
@@ -52,6 +54,9 @@ export const LeavesPage = () => {
     end_time: '20:00',
     notes: '',
   });
+
+  const [deleteDialog, setDeleteDialog] = useState({ isOpen: false, type: '', id: null, label: '' });
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const fetchData = async () => {
     setIsLoading(true);
@@ -163,12 +168,26 @@ export const LeavesPage = () => {
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteDialog.id) return;
+    setIsDeleting(true);
+    try {
+      const endpoint = deleteDialog.type === 'leave' ? `/leaves/${deleteDialog.id}` : `/overtimes/${deleteDialog.id}`;
+      await api.delete(endpoint);
+      addToast('Pengajuan berhasil dihapus / dibatalkan', 'success');
+      setDeleteDialog({ isOpen: false, type: '', id: null, label: '' });
+      fetchData();
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Gagal menghapus pengajuan', 'error');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   const getFileUrl = (path, url) => {
-    if (url) return url;
+    if (url) return getImageUrl(url);
     if (!path) return null;
-    if (path.startsWith('http://') || path.startsWith('https://')) return path;
-    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
-    return `${backendUrl}${path.startsWith('/') ? '' : '/'}${path}`;
+    return getImageUrl(path);
   };
 
   return (
@@ -281,7 +300,7 @@ export const LeavesPage = () => {
                 'Alasan',
                 'Lampiran',
                 'Status',
-                ...(isSupervisor && subTab === 'all' ? ['Aksi Persetujuan'] : []),
+                'Aksi',
               ]}
             >
               {leaves.map((l) => {
@@ -289,6 +308,7 @@ export const LeavesPage = () => {
                 const isApproved = statusStr === 'approved' || statusStr === 'disetujui';
                 const isRejected = statusStr === 'rejected' || statusStr === 'ditolak';
                 const isPending = !isApproved && !isRejected;
+                const canDelete = isSupervisor || isPending;
 
                 const fileUrl = getFileUrl(l.attachment_path, l.attachment_url);
 
@@ -342,10 +362,10 @@ export const LeavesPage = () => {
                         {isApproved ? 'Disetujui' : isRejected ? 'Ditolak' : 'Menunggu'}
                       </Badge>
                     </td>
-                    {isSupervisor && subTab === 'all' && (
-                      <td className="py-4 px-6">
-                        {isPending ? (
-                          <div className="flex items-center gap-2">
+                    <td className="py-4 px-6">
+                      <div className="flex items-center gap-2">
+                        {isSupervisor && subTab === 'all' && isPending && (
+                          <>
                             <button
                               onClick={() => handleUpdateStatus('leave', l.id, 'disetujui')}
                               className="p-1.5 rounded-[10px] bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white transition-all shadow-sm"
@@ -360,12 +380,21 @@ export const LeavesPage = () => {
                             >
                               <XCircle className="w-4 h-4" />
                             </button>
-                          </div>
+                          </>
+                        )}
+                        {canDelete ? (
+                          <button
+                            onClick={() => setDeleteDialog({ isOpen: true, type: 'leave', id: l.id, label: `${l.type} (${l.employee?.name || user?.name})` })}
+                            className="p-1.5 rounded-[10px] bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition-all shadow-sm"
+                            title="Hapus / Batalkan Pengajuan"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         ) : (
                           <span className="text-xs text-slate-400 font-medium">Selesai</span>
                         )}
-                      </td>
-                    )}
+                      </div>
+                    </td>
                   </tr>
                 );
               })}
@@ -388,7 +417,7 @@ export const LeavesPage = () => {
                 'Durasi Jam',
                 'Keterangan Tugas',
                 'Status',
-                ...(isSupervisor && subTab === 'all' ? ['Aksi Persetujuan'] : []),
+                'Aksi',
               ]}
             >
               {overtimes.map((ov) => {
@@ -396,6 +425,7 @@ export const LeavesPage = () => {
                 const isApproved = statusStr === 'approved' || statusStr === 'disetujui';
                 const isRejected = statusStr === 'rejected' || statusStr === 'ditolak';
                 const isPending = !isApproved && !isRejected;
+                const canDelete = isSupervisor || isPending;
 
                 return (
                   <tr key={ov.id} className="hover:bg-[#F0F6FB]/50 transition-colors">
@@ -425,10 +455,10 @@ export const LeavesPage = () => {
                         {isApproved ? 'Disetujui' : isRejected ? 'Ditolak' : 'Menunggu'}
                       </Badge>
                     </td>
-                    {isSupervisor && subTab === 'all' && (
-                      <td className="py-4 px-6">
-                        {isPending ? (
-                          <div className="flex items-center gap-2">
+                    <td className="py-4 px-6">
+                      <div className="flex items-center gap-2">
+                        {isSupervisor && subTab === 'all' && isPending && (
+                          <>
                             <button
                               onClick={() => handleUpdateStatus('overtime', ov.id, 'disetujui')}
                               className="p-1.5 rounded-[10px] bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white transition-all shadow-sm"
@@ -443,12 +473,21 @@ export const LeavesPage = () => {
                             >
                               <XCircle className="w-4 h-4" />
                             </button>
-                          </div>
+                          </>
+                        )}
+                        {canDelete ? (
+                          <button
+                            onClick={() => setDeleteDialog({ isOpen: true, type: 'overtime', id: ov.id, label: `Lembur ${ov.date} (${ov.employee?.name || user?.name})` })}
+                            className="p-1.5 rounded-[10px] bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition-all shadow-sm"
+                            title="Hapus / Batalkan Lembur"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         ) : (
                           <span className="text-xs text-slate-400 font-medium">Selesai</span>
                         )}
-                      </td>
-                    )}
+                      </div>
+                    </td>
                   </tr>
                 );
               })}
@@ -519,10 +558,10 @@ export const LeavesPage = () => {
             type="submit"
             variant="primary"
             className="w-full shadow-md"
-            loading={isSubmitting}
+            isLoading={isSubmitting}
             disabled={isSubmitting}
           >
-            {isSubmitting ? 'Mengirim Permohonan...' : 'Kirim Permohonan Cuti'}
+            Kirim Permohonan Cuti
           </Button>
         </form>
       </Modal>
@@ -573,13 +612,22 @@ export const LeavesPage = () => {
             type="submit"
             variant="primary"
             className="w-full shadow-md"
-            loading={isSubmitting}
+            isLoading={isSubmitting}
             disabled={isSubmitting}
           >
-            {isSubmitting ? 'Mengirim Pengajuan...' : 'Kirim Pengajuan Lembur'}
+            Kirim Pengajuan Lembur
           </Button>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={deleteDialog.isOpen}
+        onClose={() => setDeleteDialog({ isOpen: false, type: '', id: null, label: '' })}
+        onConfirm={handleConfirmDelete}
+        title="Hapus Pengajuan?"
+        message={`Apakah Anda yakin ingin menghapus pengajuan "${deleteDialog.label}"?`}
+        isLoading={isDeleting}
+      />
     </div>
   );
 };

@@ -21,6 +21,30 @@ class AuditLog extends Model
         'new_values' => 'array',
     ];
 
+    protected $appends = ['description'];
+
+    public function getDescriptionAttribute(): string
+    {
+        $action = $this->action ?? 'Aksi';
+        $module = $this->module ?? 'Sistem';
+        $ref = $this->record_id ? " (#{$this->record_id})" : '';
+
+        $detail = '';
+        if (is_array($this->new_values) && !empty($this->new_values)) {
+            $summary = [];
+            foreach (array_slice($this->new_values, 0, 3, true) as $k => $v) {
+                if (is_scalar($v)) {
+                    $summary[] = "{$k}: {$v}";
+                }
+            }
+            if (!empty($summary)) {
+                $detail = ' - ' . implode(', ', $summary);
+            }
+        }
+
+        return "{$action} pada {$module}{$ref}{$detail}";
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

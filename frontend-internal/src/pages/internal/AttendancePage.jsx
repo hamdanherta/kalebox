@@ -321,7 +321,7 @@ export const AttendancePage = () => {
                   </td>
                   <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap align-middle">
                     <p className="font-semibold text-[#004582]">{att.employee?.position?.name || '-'}</p>
-                    <p className="text-[11px] text-slate-400">{att.employee?.division?.name || '-'}</p>
+                    <p className="text-[11px] text-slate-400">{att.employee?.position?.division?.name || att.employee?.division?.name || '-'}</p>
                   </td>
                   <td className="py-3 px-4 font-bold font-mono text-xs text-[#004582] text-center whitespace-nowrap align-middle">
                     {att.check_in_time ? att.check_in_time.substring(0, 5) : '-'}
@@ -414,7 +414,15 @@ export const AttendancePage = () => {
                   </td>
                   <td className="py-4 px-6">
                     <Badge
-                      variant={item.is_late ? 'warning' : 'success'}
+                      variant={
+                        item.is_late
+                          ? 'warning'
+                          : ['Masuk', 'Hadir'].includes(item.status)
+                          ? 'success'
+                          : ['Izin', 'Sakit', 'Cuti'].includes(item.status)
+                          ? 'secondary'
+                          : 'danger'
+                      }
                       size="sm"
                     >
                       {item.is_late ? 'Terlambat' : item.status}

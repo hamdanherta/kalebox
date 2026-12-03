@@ -28,6 +28,7 @@ import {
   MapPin,
   ChevronDown,
   Lock,
+  ExternalLink,
   KeyRound,
   RefreshCw,
 } from 'lucide-react';
@@ -251,10 +252,12 @@ export const InternalLayout = () => {
     try {
       const res = await api.put('/auth/password', {
         current_password: currentPassword,
+        password: newPassword,
+        password_confirmation: confirmPassword,
         new_password: newPassword,
         new_password_confirmation: confirmPassword,
       });
-      if (res.data?.status === 'success') {
+      if (res.data?.success || res.data?.status === 'success') {
         addToast('Kata sandi berhasil diperbarui', 'success');
         setPasswordModalOpen(false);
         setCurrentPassword('');
@@ -272,8 +275,8 @@ export const InternalLayout = () => {
   const canManageProducts = ['owner', 'manager', 'admin'].includes(role);
   const canManagePartners = ['owner', 'manager', 'admin'].includes(role);
   const canManageEmployees = ['owner', 'manager'].includes(role);
-  const canManagePayroll = ['owner', 'manager'].includes(role);
-  const canManageFinance = ['owner', 'manager'].includes(role);
+  const canManagePayroll = ['owner', 'manager', 'keuangan'].includes(role);
+  const canManageFinance = ['owner', 'manager', 'keuangan'].includes(role);
   const canManageCareers = ['owner', 'manager'].includes(role);
   const canManageSettings = ['owner', 'manager'].includes(role);
 
@@ -301,6 +304,7 @@ export const InternalLayout = () => {
     admin: 'Admin Kantor',
     design: 'Desainer Grafis',
     staff: 'Staff Produksi',
+    keuangan: 'Staff Keuangan & Kasir',
   };
 
   return (
@@ -435,6 +439,16 @@ export const InternalLayout = () => {
                 </span>
               )}
             </div>
+
+            {/* Link to Client Website */}
+            <Link
+              to="/"
+              className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#004582] bg-[#F0F6FB] hover:bg-[#DE0E86] hover:text-white rounded-[16px] transition-all shadow-2xs"
+              title="Lihat Website & Katalog Publik Klien"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Website Klien</span>
+            </Link>
 
             {/* Notification Bell */}
             <div className="relative">

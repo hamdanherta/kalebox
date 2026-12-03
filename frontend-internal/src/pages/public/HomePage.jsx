@@ -5,6 +5,7 @@ import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import Badge from '../../components/common/Badge';
 import { Skeleton } from '../../components/common/Skeleton';
+import { getImageUrl } from '../../utils/imageUrl';
 import {
   ArrowRight,
   ShieldCheck,
@@ -27,18 +28,18 @@ export const HomePage = () => {
     const fetchData = async () => {
       try {
         const [catRes, prodRes, setRes] = await Promise.all([
-          api.get('/product-categories'),
+          api.get('/product-categories/all').catch(() => api.get('/product-categories')),
           api.get('/products?per_page=6'),
           api.get('/settings'),
         ]);
 
-        if (catRes.data?.status === 'success') {
-          setCategories(catRes.data.data || []);
+        if (catRes.data?.success || catRes.data?.status === 'success') {
+          setCategories(catRes.data.data?.data || catRes.data.data || []);
         }
-        if (prodRes.data?.status === 'success') {
-          setFeaturedProducts(prodRes.data.data?.data || []);
+        if (prodRes.data?.success || prodRes.data?.status === 'success') {
+          setFeaturedProducts(prodRes.data.data?.data || prodRes.data.data || []);
         }
-        if (setRes.data?.status === 'success') {
+        if (setRes.data?.success || setRes.data?.status === 'success') {
           setSettings(setRes.data.data || {});
         }
       } catch (err) {
@@ -242,13 +243,14 @@ export const HomePage = () => {
             ))
           ) : (
             featuredProducts.map((prod) => {
-              const primaryImg = prod.images?.find((img) => img.is_primary)?.image_path || prod.images?.[0]?.image_path;
+              const rawImg = prod.cover_image || prod.images?.find((img) => img.is_primary)?.image_path || prod.images?.[0]?.image_path;
+              const primaryImg = rawImg ? getImageUrl(rawImg) : null;
               return (
                 <Card key={prod.id} hover padding="p-5" className="flex flex-col justify-between">
                   <div className="space-y-4">
                     <div className="relative aspect-video w-full rounded-[24px] overflow-hidden bg-slate-100">
                       <img
-                        src={primaryImg || '/storage/products/sample_lunch_box.webp'}
+                        src={primaryImg || 'https://images.unsplash.com/photo-1589939705384-5185137a7f0f?q=80&w=600&auto=format&fit=crop'}
                         alt={prod.name}
                         className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
                         onError={(e) => {
@@ -275,7 +277,7 @@ export const HomePage = () => {
                       <div>
                         <p className="text-[11px] text-slate-400 font-medium">Mulai dari</p>
                         <p className="font-extrabold text-[#DE0E86] text-base">
-                          Rp {Number(prod.base_price).toLocaleString('id-ID')}
+                          Rp {Number(prod.unit_price ?? prod.base_price ?? 0).toLocaleString('id-ID')}
                           <span className="text-xs font-normal text-slate-500"> /pcs</span>
                         </p>
                       </div>

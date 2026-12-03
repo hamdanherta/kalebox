@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\FinanceTransaction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -41,6 +42,7 @@ class FinanceController extends Controller
             ->paginate($request->get('per_page', 20));
 
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'data' => $transactions
         ]);
@@ -65,6 +67,7 @@ class FinanceController extends Controller
             ->sum('amount');
 
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'data' => [
                 'total_income' => (float)$totalIncome,
@@ -113,19 +116,72 @@ class FinanceController extends Controller
             'created_by' => $request->user()->id,
         ]);
 
+        AuditLog::log('create_finance_transaction', 'finance_transactions', $transaction->id, null, [
+            'transaction_number' => $transaction->transaction_number,
+            'type' => $transaction->type,
+            'amount' => $transaction->amount,
+        ]);
+
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'message' => 'Transaksi keuangan berhasil dicatat',
-            'data' => $transaction
+            'data' => $transaction->load(['order:id,order_number', 'creator:id,name'])
         ], 201);
+    }
+
+    public function update(Request $request, $id)
+    {
+        $transaction = FinanceTransaction::findOrFail($id);
+
+        if ($request->filled('type')) {
+            $rawType = strtolower((string)$request->input('type', ''));
+            if (in_array($rawType, ['pemasukan', 'income', 'masuk'])) {
+                $request->merge(['type' => 'income']);
+            } elseif (in_array($rawType, ['pengeluaran', 'expense', 'keluar'])) {
+                $request->merge(['type' => 'expense']);
+            }
+        }
+
+        $data = $request->validate([
+            'type' => 'sometimes|required|in:income,expense',
+            'category' => 'sometimes|required|string|max:100',
+            'amount' => 'sometimes|required|numeric|min:1',
+            'transaction_date' => 'sometimes|required|date',
+            'description' => 'sometimes|required|string',
+            'proof_file' => 'nullable|file|mimes:jpeg,png,webp,pdf|max:5120',
+        ]);
+
+        $old = $transaction->toArray();
+
+        if ($request->hasFile('proof_file')) {
+            $data['proof_file'] = '/storage/' . $request->file('proof_file')->store('finance_proofs', 'public');
+        } else {
+            unset($data['proof_file']);
+        }
+
+        $transaction->update($data);
+
+        AuditLog::log('update_finance_transaction', 'finance_transactions', $transaction->id, $old, $transaction->fresh()->toArray());
+
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'message' => 'Transaksi keuangan berhasil diperbarui',
+            'data' => $transaction->fresh(['order:id,order_number', 'creator:id,name'])
+        ]);
     }
 
     public function destroy($id)
     {
         $transaction = FinanceTransaction::findOrFail($id);
+        $old = $transaction->toArray();
         $transaction->delete();
 
+        AuditLog::log('delete_finance_transaction', 'finance_transactions', $transaction->id, $old, null);
+
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'message' => 'Transaksi berhasil dihapus'
         ]);

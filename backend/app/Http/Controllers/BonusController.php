@@ -17,6 +17,16 @@ class BonusController extends Controller
         ]);
     }
 
+    public function show($bonus)
+    {
+        $bonus = $bonus instanceof Bonus ? $bonus : Bonus::findOrFail($bonus);
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'data' => $bonus,
+        ]);
+    }
+
     public function store(Request $request)
     {
         $request->validate([

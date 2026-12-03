@@ -50,6 +50,7 @@ export const EmployeesPage = () => {
     name: '',
     email: '',
     phone: '',
+    role_id: '',
     division_id: '',
     position_id: '',
     employee_status_id: 1,
@@ -312,6 +313,7 @@ export const EmployeesPage = () => {
                   name: '',
                   email: '',
                   phone: '',
+                  role_id: '',
                   division_id: divisions[0]?.id || '',
                   position_id: positions[0]?.id || '',
                   employee_status_id: 1,
@@ -469,6 +471,7 @@ export const EmployeesPage = () => {
                   name: '',
                   email: '',
                   phone: '',
+                  role_id: '',
                   division_id: divisions[0]?.id || '',
                   position_id: positions[0]?.id || '',
                   employee_status_id: 1,
@@ -498,15 +501,17 @@ export const EmployeesPage = () => {
                     <p>{emp.email || emp.user?.email || '-'}</p>
                     <p>{emp.phone || emp.user?.phone || '-'}</p>
                   </td>
-                  <td className="py-4 px-6 font-medium text-xs">{emp.division?.name || '-'}</td>
+                  <td className="py-4 px-6 font-medium text-xs">{emp.position?.division?.name || emp.division?.name || '-'}</td>
                   <td className="py-4 px-6">
                     <Badge variant="secondary" size="sm">{emp.position?.name || '-'}</Badge>
                   </td>
                   <td className="py-4 px-6 text-xs text-slate-600 font-mono">
-                    {emp.work_schedule?.name || emp.work_schedule?.shift_name || 'Reguler'}
+                    {emp.start_time && emp.end_time
+                      ? `${String(emp.start_time).substring(0, 5)} - ${String(emp.end_time).substring(0, 5)} WIB`
+                      : (emp.work_schedule?.name || 'Reguler')}
                   </td>
                   <td className="py-4 px-6 font-bold text-[#DE0E86]">
-                    Rp {Number(emp.basic_salary || 0).toLocaleString('id-ID')}
+                    Rp {Number(emp.basic_salary || (Number(emp.daily_salary || 0) * 25)).toLocaleString('id-ID')}
                   </td>
                   <td className="py-4 px-6">
                     <div className="flex items-center gap-2">
@@ -517,12 +522,13 @@ export const EmployeesPage = () => {
                             name: emp.name,
                             email: emp.email || emp.user?.email || '',
                             phone: emp.phone || emp.user?.phone || '',
-                            division_id: emp.division_id || '',
+                            role_id: emp.user?.role_id || '',
+                            division_id: emp.position?.division_id || emp.division_id || '',
                             position_id: emp.position_id || '',
                             employee_status_id: emp.employee_status_id || 1,
                             work_schedule_id: emp.work_schedule_id || '',
-                            basic_salary: emp.basic_salary,
-                            allowance: emp.allowance,
+                            basic_salary: emp.basic_salary || Math.round(Number(emp.daily_salary || 0) * 25),
+                            allowance: emp.allowance || 0,
                           });
                           setEmployeeModalOpen(true);
                         }}
@@ -844,7 +850,7 @@ export const EmployeesPage = () => {
                   <td className="py-4 px-6 text-xs font-semibold">{inv.division?.name || 'Semua Divisi'}</td>
                   <td className="py-4 px-6">
                     <Badge variant={inv.is_used ? 'danger' : 'success'} size="sm">
-                      {inv.is_used ? `Sudah Digunakan (${inv.used_by_user?.name || '-'})` : 'Aktif (Belum Dipakai)'}
+                      {inv.is_used ? `Sudah Digunakan (${inv.user?.name || inv.used_by_user?.name || '-'})` : 'Aktif (Belum Dipakai)'}
                     </Badge>
                   </td>
                   <td className="py-4 px-6 text-xs text-slate-500">
@@ -911,13 +917,34 @@ export const EmployeesPage = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Email Akun Login"
+              type="email"
+              value={employeeForm.email}
+              onChange={(e) => setEmployeeForm({ ...employeeForm, email: e.target.value })}
+              placeholder="nama@kalebox.id"
+            />
+            <Select
+              label="Peran Sistem (Role)"
+              value={employeeForm.role_id}
+              onChange={(e) => setEmployeeForm({ ...employeeForm, role_id: e.target.value })}
+            >
+              <option value="">Otomatis Sesuai Jabatan</option>
+              <option value={3}>Admin Kantor</option>
+              <option value={4}>Desainer Grafis</option>
+              <option value={5}>Staff Produksi</option>
+              <option value={7}>Keuangan & Kasir</option>
+              <option value={2}>Manajer Operasional</option>
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Select
               label="Divisi Kerja"
-              required
               value={employeeForm.division_id}
               onChange={(e) => setEmployeeForm({ ...employeeForm, division_id: e.target.value })}
             >
-              <option value="">Pilih Divisi...</option>
+              <option value="">Semua / Pilih Divisi...</option>
               {divisions.map((d) => (
                 <option key={d.id} value={d.id}>{d.name}</option>
               ))}
@@ -939,11 +966,10 @@ export const EmployeesPage = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Select
               label="Jadwal Shift Kerja"
-              required
               value={employeeForm.work_schedule_id}
               onChange={(e) => setEmployeeForm({ ...employeeForm, work_schedule_id: e.target.value })}
             >
-              <option value="">Pilih Jadwal...</option>
+              <option value="">Standar (08:00 - 17:00)</option>
               {schedules.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name || s.shift_name} ({(s.start_time || s.check_in_time)?.substring(0, 5)} - {(s.end_time || s.check_out_time)?.substring(0, 5)})
@@ -1146,6 +1172,7 @@ export const EmployeesPage = () => {
             <option value={4}>Desain Grafis (Role 4)</option>
             <option value={5}>Staff Produksi (Role 5)</option>
             <option value={3}>Admin Kantor (Role 3)</option>
+            <option value={7}>Keuangan & Kasir (Role 7)</option>
             <option value={2}>Manajer Operasional (Maks 1)</option>
             <option value={1}>Owner (Maks 1)</option>
           </Select>

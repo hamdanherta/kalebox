@@ -25,9 +25,15 @@ class ContentController extends Controller
             'platform'
         ]);
 
-        // Jika Desainer (Role 4): tampilkan yang ditugaskan ke dirinya
+        // Jika Desainer (Role 4): tampilkan yang ditugaskan ke dirinya atau idenya
         if ($user->isDesign()) {
-            $query->where('designer_user_id', $user->id);
+            $query->where(function ($q) use ($user) {
+                $q->where('designer_user_id', $user->id)
+                  ->orWhere('pic_user_id', $user->id)
+                  ->orWhere('uploader_user_id', $user->id)
+                  ->orWhere('production_user_id', $user->id)
+                  ->orWhere('idea_user_id', $user->id);
+            });
         }
 
         if ($request->filled('status')) {
@@ -66,8 +72,10 @@ class ContentController extends Controller
     /**
      * Display the specified content.
      */
-    public function show(Content $content)
+    public function show($id)
     {
+        $content = $id instanceof Content ? $id : Content::findOrFail($id);
+
         return response()->json([
             'status'  => 'success',
             'success' => true,
@@ -437,8 +445,16 @@ class ContentController extends Controller
      */
     public function managerReview(Request $request, $id)
     {
-        $content = Content::findOrFail($id);
         $user = $request->user();
+        if (!$user->isOwner() && !$user->isManager()) {
+            return response()->json([
+                'status'  => 'error',
+                'success' => false,
+                'message' => 'Hanya Owner atau Manager yang dapat melakukan persetujuan akhir konten.',
+            ], 403);
+        }
+
+        $content = Content::findOrFail($id);
 
         $request->validate([
             'decision' => 'required|in:oke,ok,revisi,Oke,Ok,Revisi,setuju,Setuju',
@@ -720,6 +736,16 @@ class ContentController extends Controller
     {
         $content = Content::findOrFail($id);
 
+        if (!$request->has('brief') && $request->has('concept_brief')) {
+            $request->merge(['brief' => $request->concept_brief]);
+        }
+        if (!$request->has('platform_id') && $request->has('promotion_platform_id')) {
+            $request->merge(['platform_id' => $request->promotion_platform_id]);
+        }
+        if (!$request->has('caption') && $request->has('caption_copy')) {
+            $request->merge(['caption' => $request->caption_copy]);
+        }
+
         $data = $request->only([
             'title',
             'brief',
@@ -728,6 +754,8 @@ class ContentController extends Controller
             'content_type',
             'designer_user_id',
             'pic_user_id',
+            'uploader_user_id',
+            'production_user_id',
             'publish_schedule',
             'deadline',
             'result_link',
@@ -742,15 +770,16 @@ class ContentController extends Controller
             'status'  => 'success',
             'success' => true,
             'message' => 'Data konten promosi berhasil diperbarui.',
-            'data'    => $content->fresh(['platform', 'designerUser', 'picUser']),
+            'data'    => $content->fresh(['platform', 'designerUser', 'picUser', 'uploaderUser', 'productionUser']),
         ]);
     }
 
     /**
      * Toggle high priority flag.
      */
-    public function togglePriority(Content $content)
+    public function togglePriority(Request $request, $id)
     {
+        $content = $id instanceof Content ? $id : Content::findOrFail($id);
         $newState = !$content->is_high_priority;
         $content->update(['is_high_priority' => $newState]);
 
@@ -765,8 +794,18 @@ class ContentController extends Controller
     /**
      * Delete content.
      */
-    public function destroy(Content $content)
+    public function destroy(Request $request, $id)
     {
+        $user = $request->user();
+        if (!$user->isOwner() && !$user->isManager() && !$user->isAdmin()) {
+            return response()->json([
+                'status'  => 'error',
+                'success' => false,
+                'message' => 'Hanya Owner, Manager, atau Admin yang dapat menghapus konten.',
+            ], 403);
+        }
+
+        $content = $id instanceof Content ? $id : Content::findOrFail($id);
         $content->delete();
         AuditLog::log('delete_content', 'contents', $content->id);
 

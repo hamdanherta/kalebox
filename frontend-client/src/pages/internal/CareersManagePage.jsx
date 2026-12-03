@@ -8,9 +8,11 @@ import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import Textarea from '../../components/common/Textarea';
 import Modal from '../../components/common/Modal';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { Table, Pagination } from '../../components/common/Table';
 import { Skeleton } from '../../components/common/Skeleton';
 import EmptyState from '../../components/common/EmptyState';
+import { getImageUrl } from '../../utils/imageUrl';
 import { Briefcase, UserCheck, Plus, FileDown, ExternalLink, Edit2, Trash2 } from 'lucide-react';
 
 export const CareersManagePage = () => {
@@ -33,6 +35,8 @@ export const CareersManagePage = () => {
     requirements: '',
     is_active: true,
   });
+  const [deleteDialog, setDeleteDialog] = useState({ isOpen: false, id: null, title: '' });
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const fetchData = async (page = 1) => {
     setIsLoading(true);
@@ -75,6 +79,21 @@ export const CareersManagePage = () => {
       fetchData();
     } catch (err) {
       addToast(err.response?.data?.message || 'Gagal menyimpan lowongan', 'error');
+    }
+  };
+
+  const handleDeleteCareer = async () => {
+    if (!deleteDialog.id) return;
+    setIsDeleting(true);
+    try {
+      await api.delete(`/internal/careers/${deleteDialog.id}`);
+      addToast('Lowongan pekerjaan berhasil dihapus', 'success');
+      setDeleteDialog({ isOpen: false, id: null, title: '' });
+      fetchData();
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Gagal menghapus lowongan', 'error');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -171,16 +190,34 @@ export const CareersManagePage = () => {
                   </Badge>
                 </td>
                 <td className="py-4 px-6">
-                  <button
-                    onClick={() => {
-                      setEditingCareer(c);
-                      setCareerForm(c);
-                      setCareerModalOpen(true);
-                    }}
-                    className="p-2 rounded-[12px] bg-[#F0F6FB] text-[#004582] hover:bg-[#DE0E86] hover:text-white transition-all"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        setEditingCareer(c);
+                        setCareerForm({
+                          title: c.title || '',
+                          department: c.department || '',
+                          employment_type: c.employment_type || '',
+                          location: c.location || '',
+                          description: c.description || '',
+                          requirements: c.requirements || '',
+                          is_active: Boolean(c.is_active),
+                        });
+                        setCareerModalOpen(true);
+                      }}
+                      className="p-2 rounded-[12px] bg-[#F0F6FB] text-[#004582] hover:bg-[#DE0E86] hover:text-white transition-all"
+                      title="Edit Lowongan"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => setDeleteDialog({ isOpen: true, id: c.id, title: c.title })}
+                      className="p-2 rounded-[12px] bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition-all"
+                      title="Hapus Lowongan"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -206,7 +243,7 @@ export const CareersManagePage = () => {
                     </td>
                     <td className="py-4 px-6">
                       <a
-                        href={app.cv_file}
+                        href={getImageUrl(app.cv_file)}
                         target="_blank"
                         rel="noreferrer"
                         className="px-3 py-1.5 rounded-[12px] bg-[#F0F6FB] text-[#004582] hover:bg-[#004582] hover:text-white text-xs font-bold transition-all inline-flex items-center gap-1.5"
@@ -218,30 +255,35 @@ export const CareersManagePage = () => {
                     <td className="py-4 px-6">
                       <Badge
                         variant={
-                          app.status === 'accepted'
+                          app.status === 'diterima'
                             ? 'success'
-                            : app.status === 'rejected'
+                            : app.status === 'ditolak'
                             ? 'danger'
-                            : app.status === 'interviewed'
+                            : app.status === 'diproses'
                             ? 'primary'
                             : 'warning'
                         }
                         size="sm"
                       >
-                        {app.status}
+                        {app.status === 'diterima'
+                          ? 'Diterima'
+                          : app.status === 'ditolak'
+                          ? 'Ditolak'
+                          : app.status === 'diproses'
+                          ? 'Diproses'
+                          : 'Menunggu'}
                       </Badge>
                     </td>
                     <td className="py-4 px-6">
                       <select
-                        value={app.status}
+                        value={app.status || 'menunggu'}
                         onChange={(e) => handleUpdateAppStatus(app.id, e.target.value)}
                         className="bg-[#F0F6FB] text-[#004582] text-xs font-bold py-1.5 px-2.5 rounded-[12px] outline-none cursor-pointer"
                       >
-                        <option value="pending">Pending</option>
-                        <option value="reviewed">Direview</option>
-                        <option value="interviewed">Wawancara</option>
-                        <option value="accepted">Diterima</option>
-                        <option value="rejected">Ditolak</option>
+                        <option value="menunggu">Menunggu</option>
+                        <option value="diproses">Diproses / Wawancara</option>
+                        <option value="diterima">Diterima</option>
+                        <option value="ditolak">Ditolak</option>
                       </select>
                     </td>
                   </tr>
@@ -311,11 +353,33 @@ export const CareersManagePage = () => {
             onChange={(e) => setCareerForm({ ...careerForm, requirements: e.target.value })}
           />
 
+          <div className="flex items-center gap-2 p-3 bg-[#F0F6FB] rounded-[16px]">
+            <input
+              type="checkbox"
+              id="career-active-check"
+              checked={Boolean(careerForm.is_active)}
+              onChange={(e) => setCareerForm({ ...careerForm, is_active: e.target.checked })}
+              className="w-4 h-4 text-[#DE0E86] rounded"
+            />
+            <label htmlFor="career-active-check" className="text-xs font-bold text-[#004582] cursor-pointer">
+              Lowongan Aktif (Tampil di Website Publik)
+            </label>
+          </div>
+
           <Button type="submit" variant="primary" className="w-full">
             Simpan Lowongan
           </Button>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={deleteDialog.isOpen}
+        onClose={() => setDeleteDialog({ isOpen: false, id: null, title: '' })}
+        onConfirm={handleDeleteCareer}
+        title="Hapus Lowongan Karir?"
+        message={`Apakah Anda yakin ingin menghapus lowongan "${deleteDialog.title}"?`}
+        isLoading={isDeleting}
+      />
     </div>
   );
 };

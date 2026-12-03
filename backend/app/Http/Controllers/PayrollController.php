@@ -62,8 +62,8 @@ class PayrollController extends Controller
 
     public function calculate(Request $request)
     {
-        $month = (int)$request->get('month', now()->month);
-        $year  = (int)$request->get('year', now()->year);
+        $month = (int)($request->input('month') ?? $request->input('period_month') ?? now()->month);
+        $year  = (int)($request->input('year') ?? $request->input('period_year') ?? now()->year);
 
         $employees = Employee::all();
         $latePenalty = (float) Setting::get('late_penalty_amount', 25000);
@@ -83,8 +83,9 @@ class PayrollController extends Controller
             $daysSick    = $attendances->where('status', 'Sakit')->count();
             $timesLate   = $attendances->where('is_late', true)->count();
 
-            // 2. Data lembur
+            // 2. Data lembur (hanya yang sudah disetujui pimpinan)
             $overtimes = Overtime::where('employee_id', $emp->id)
+                ->where('status', 'disetujui')
                 ->whereYear('date', $year)
                 ->whereMonth('date', $month)
                 ->get();
@@ -295,6 +296,7 @@ class PayrollController extends Controller
         $request->validate([
             'bonus_id' => 'nullable|exists:bonuses,id',
             'custom_amount' => 'nullable|numeric|min:0',
+            'amount' => 'nullable|numeric|min:0',
         ]);
 
         $bonusAmount = 0;
@@ -302,7 +304,13 @@ class PayrollController extends Controller
 
         if ($bonusId) {
             $bonus = Bonus::find($bonusId);
-            $bonusAmount = $request->filled('custom_amount') ? $request->custom_amount : $bonus->amount;
+            if ($request->filled('custom_amount')) {
+                $bonusAmount = (float) $request->custom_amount;
+            } elseif ($request->filled('amount')) {
+                $bonusAmount = (float) $request->amount;
+            } else {
+                $bonusAmount = (float) ($bonus?->amount ?? 0);
+            }
         }
 
         $netSalary = max(0, $payroll->basic_salary_total - $payroll->late_penalty_total + $payroll->overtime_total + $bonusAmount);

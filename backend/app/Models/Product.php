@@ -27,6 +27,13 @@ class Product extends Model
         'is_active' => 'boolean',
     ];
 
+    protected $appends = ['base_price'];
+
+    public function getBasePriceAttribute()
+    {
+        return $this->unit_price;
+    }
+
     public function category()
     {
         return $this->belongsTo(ProductCategory::class, 'category_id');

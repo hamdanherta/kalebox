@@ -158,9 +158,9 @@
                 <p><strong>{{ $employee->name }}</strong></p>
             </td>
             <td>
-                <p>Manager Keuangan,</p>
+                <p>Pimpinan / Keuangan,</p>
                 <br><br><br>
-                <p><strong>Ahmad Manager</strong></p>
+                <p><strong>({{ $company_name }})</strong></p>
             </td>
         </tr>
     </table>

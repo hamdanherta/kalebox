@@ -34,7 +34,7 @@ class CheckRole
 
         $userRole = strtolower($user->role?->name ?? '');
 
-        // Petakan angka role (1: Owner, 2: Manager, 3: Admin, 4: Design, 5: Staff, 6: Member) bila dilewatkan angka
+        // Petakan angka role (1: Owner, 2: Manager, 3: Admin, 4: Design, 5: Staff, 6: Member, 7: Keuangan) bila dilewatkan angka
         $roleMap = [
             '1' => 'owner',
             '2' => 'manager',
@@ -42,6 +42,7 @@ class CheckRole
             '4' => 'design',
             '5' => 'staff',
             '6' => 'member',
+            '7' => 'keuangan',
         ];
 
         $allowedRoles = [];

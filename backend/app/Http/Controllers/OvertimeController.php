@@ -252,8 +252,21 @@ class OvertimeController extends Controller
     /**
      * Delete overtime record
      */
-    public function destroy(Overtime $overtime)
+    public function destroy(Request $request, $id)
     {
+        $overtime = $id instanceof Overtime ? $id : Overtime::findOrFail($id);
+        $user = $request->user();
+
+        if (!$user->isOwner() && !$user->isManager()) {
+            if ($overtime->employee_id !== $user->employee?->id || $overtime->status !== 'menunggu') {
+                return response()->json([
+                    'status'  => 'error',
+                    'success' => false,
+                    'message' => 'Anda hanya dapat membatalkan pengajuan lembur milik sendiri yang masih berstatus menunggu.',
+                ], 403);
+            }
+        }
+
         $overtime->delete();
         AuditLog::log('delete_overtime', 'overtimes', $overtime->id);
 

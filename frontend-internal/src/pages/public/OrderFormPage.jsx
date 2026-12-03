@@ -9,6 +9,7 @@ import Select from '../../components/common/Select';
 import Textarea from '../../components/common/Textarea';
 import Modal from '../../components/common/Modal';
 import { useToast } from '../../context/ToastContext';
+import { getImageUrl } from '../../utils/imageUrl';
 import {
   ShoppingBag,
   Clock,
@@ -68,41 +69,38 @@ export const OrderFormPage = () => {
       try {
         const [prodRes, matRes, finRes, cutRes, qrisRes] = await Promise.all([
           api.get('/products?per_page=100'),
-          api.get('/materials'),
-          api.get('/finishings'),
-          api.get('/cuttings'),
+          api.get('/materials/all').catch(() => api.get('/materials')),
+          api.get('/finishings/all').catch(() => api.get('/finishings')),
+          api.get('/cuttings/all').catch(() => api.get('/cuttings')),
           api.get('/qris/active'),
         ]);
 
-        if (prodRes.data?.status === 'success') {
-          const list = prodRes.data.data?.data || [];
+        const unwrap = (r) => r?.data?.data?.data || r?.data?.data || [];
+
+        if (prodRes.data?.success || prodRes.data?.status === 'success') {
+          const list = unwrap(prodRes);
           setProducts(list);
           if (!selectedProduct && list.length > 0) {
             setSelectedProduct(list[0].id);
-            setCustomLength(list[0].default_length_cm || '');
-            setCustomWidth(list[0].default_width_cm || '');
-            setCustomHeight(list[0].default_height_cm || '');
             setQuantity(list[0].min_order || 500);
           } else if (selectedProduct) {
             const p = list.find((item) => item.id === Number(selectedProduct));
-            if (p) {
-              setCustomLength(p.default_length_cm || '');
-              setCustomWidth(p.default_width_cm || '');
-              setCustomHeight(p.default_height_cm || '');
-              if (!searchParams.get('jumlah')) setQuantity(p.min_order || 500);
+            if (p && !searchParams.get('jumlah')) {
+              setQuantity(p.min_order || 500);
             }
           }
         }
 
-        if (matRes.data?.status === 'success') {
-          setMaterials(matRes.data.data || []);
-          if (!selectedMaterial && matRes.data.data?.length > 0) {
-            setSelectedMaterial(matRes.data.data[0].id);
-          }
+        const matList = unwrap(matRes);
+        setMaterials(matList);
+        if (!selectedMaterial && matList.length > 0) {
+          setSelectedMaterial(matList[0].id);
         }
-        if (finRes.data?.status === 'success') setFinishings(finRes.data.data || []);
-        if (cutRes.data?.status === 'success') setCuttings(cutRes.data.data || []);
-        if (qrisRes.data?.status === 'success') setActiveQris(qrisRes.data.data);
+        setFinishings(unwrap(finRes));
+        setCuttings(unwrap(cutRes));
+        if (qrisRes.data?.success || qrisRes.data?.status === 'success') {
+          setActiveQris(qrisRes.data.data);
+        }
       } catch (err) {
         console.error('Failed to load order form data', err);
       } finally {
@@ -188,11 +186,11 @@ export const OrderFormPage = () => {
       formData.append('material_id', selectedMaterial || '');
       formData.append('finishing_id', selectedFinishing || '');
       formData.append('cutting_id', selectedCutting || '');
-      formData.append('custom_length_cm', customLength || currentProd.default_length_cm);
-      formData.append('custom_width_cm', customWidth || currentProd.default_width_cm);
-      formData.append('custom_height_cm', customHeight || currentProd.default_height_cm);
       formData.append('quantity', quantity);
-      formData.append('design_notes', designNotes || '');
+      const dimNote = (customLength || customWidth || customHeight)
+        ? `Dimensi: ${customLength || '-'}x${customWidth || '-'}x${customHeight || '-'} cm. `
+        : '';
+      formData.append('notes', `${dimNote}${designNotes || ''}`.trim());
 
       if (designFile) {
         formData.append('design_file', designFile);
@@ -202,8 +200,9 @@ export const OrderFormPage = () => {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      if (res.data?.status === 'success') {
-        const orderData = res.data.data;
+      if (res.data?.success || res.data?.status === 'success') {
+        const orderData = res.data.data?.order || res.data.data;
+        if (res.data.data?.qris) setActiveQris(res.data.data.qris);
         setCreatedOrder(orderData);
         setTimeLeft(300); // 5 minutes
         setQrisModalOpen(true);
@@ -232,7 +231,7 @@ export const OrderFormPage = () => {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      if (res.data?.status === 'success') {
+      if (res.data?.success || res.data?.status === 'success') {
         addToast('Bukti pembayaran berhasil diunggah! Tim akan segera memverifikasi.', 'success');
         setQrisModalOpen(false);
         navigate(`/pesanan/${createdOrder.tracking_token}`);
@@ -340,7 +339,7 @@ export const OrderFormPage = () => {
             >
               {materials.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.name} ({m.grammage} gsm) - {m.is_food_grade ? 'Food Grade' : 'Standard'}
+                  {m.name} {Number(m.price || m.price_per_unit || 0) > 0 ? `(Rp ${Number(m.price || m.price_per_unit).toLocaleString('id-ID')})` : ''}
                 </option>
               ))}
             </Select>
@@ -382,7 +381,6 @@ export const OrderFormPage = () => {
                 label="Panjang (cm)"
                 type="number"
                 step="0.1"
-                required
                 value={customLength}
                 onChange={(e) => setCustomLength(e.target.value)}
               />
@@ -390,7 +388,6 @@ export const OrderFormPage = () => {
                 label="Lebar (cm)"
                 type="number"
                 step="0.1"
-                required
                 value={customWidth}
                 onChange={(e) => setCustomWidth(e.target.value)}
               />
@@ -398,7 +395,6 @@ export const OrderFormPage = () => {
                 label="Tinggi (cm)"
                 type="number"
                 step="0.1"
-                required
                 value={customHeight}
                 onChange={(e) => setCustomHeight(e.target.value)}
               />
@@ -515,14 +511,14 @@ export const OrderFormPage = () => {
           <div>
             <p className="text-xs text-slate-400 font-semibold uppercase">Total Tagihan</p>
             <p className="text-3xl font-extrabold text-[#DE0E86] mt-0.5">
-              Rp {Number(createdOrder?.total_amount || grandTotal).toLocaleString('id-ID')}
+              Rp {Number(createdOrder?.total_price || createdOrder?.total_amount || grandTotal).toLocaleString('id-ID')}
             </p>
           </div>
 
           {/* QRIS Image */}
           <div className="bg-white p-4 rounded-[24px] shadow-sm inline-block border border-slate-100 mx-auto">
             <img
-              src={activeQris?.qr_image || '/storage/qris/sample_qris.webp'}
+              src={activeQris?.qr_image ? getImageUrl(activeQris.qr_image) : 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=KALEBOX_PAYMENT'}
               alt="QRIS Kalebox"
               className="w-60 h-60 object-contain mx-auto"
               onError={(e) => {

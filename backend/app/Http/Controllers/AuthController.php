@@ -299,13 +299,93 @@ class AuthController extends Controller
     }
 
     /**
+     * Verifikasi Kode Undangan Karyawan
+     */
+    public function verifyInvitationCode(Request $request)
+    {
+        $request->validate([
+            'code' => 'required|string',
+        ]);
+
+        $regCode = RegistrationCode::with('role')
+            ->where('code', trim($request->code))
+            ->first();
+
+        if (!$regCode || !$regCode->isValid()) {
+            return response()->json([
+                'success' => false,
+                'status' => 'error',
+                'message' => 'Kode undangan tidak valid, sudah digunakan, atau telah kedaluwarsa.',
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'message' => 'Kode undangan valid.',
+            'data' => $regCode,
+        ]);
+    }
+
+    /**
+     * Perbarui Profil Pengguna Aktif
+     */
+    public function updateProfile(Request $request)
+    {
+        $user = $request->user();
+
+        $request->validate([
+            'name' => 'required|string|max:255',
+            'phone' => 'nullable|string|max:30',
+        ]);
+
+        $user->update([
+            'name' => trim($request->name),
+            'phone' => $request->phone ?? $user->phone,
+        ]);
+
+        if ($user->employee) {
+            $user->employee->update(['name' => trim($request->name)]);
+        }
+
+        if ($user->member) {
+            $user->member->update([
+                'name' => trim($request->name),
+                'phone' => $request->phone ?? $user->member->phone,
+            ]);
+        }
+
+        AuditLog::log('update_profile', 'auth', $user->id);
+
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'message' => 'Profil berhasil diperbarui.',
+            'data' => $user->fresh(['role', 'employee.position.division', 'employee.employeeStatus', 'member']),
+        ]);
+    }
+
+    /**
      * Ubah Kata Sandi
      */
     public function changePassword(Request $request)
     {
+        // Support alias new_password & new_password_confirmation from frontend forms
+        if (!$request->filled('password') && $request->filled('new_password')) {
+            $request->merge([
+                'password' => $request->input('new_password'),
+                'password_confirmation' => $request->input('new_password_confirmation'),
+            ]);
+        }
+
         $request->validate([
             'current_password' => 'required|string',
             'password' => 'required|string|min:8|confirmed',
+        ], [
+            'current_password.required' => 'Kata sandi saat ini wajib diisi.',
+            'password.required' => 'Kata sandi baru wajib diisi.',
+            'password.min' => 'Kata sandi baru minimal terdiri dari 8 karakter.',
+            'password.confirmed' => 'Konfirmasi kata sandi baru tidak cocok.',
         ]);
 
         $user = $request->user();
@@ -313,6 +393,7 @@ class AuthController extends Controller
         if (!Hash::check($request->current_password, $user->password)) {
             return response()->json([
                 'success' => false,
+                'status' => 'error',
                 'message' => 'Kata sandi saat ini tidak cocok.',
             ], 422);
         }
@@ -325,6 +406,7 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Kata sandi berhasil diperbarui.',
         ]);
     }

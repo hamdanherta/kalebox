@@ -38,11 +38,12 @@ export const openPdfDocument = async (endpointUrl, fallbackTitle = 'dokumen') =>
     console.warn('Gagal memuat blob PDF via axios, mencoba tautan langsung ber-token:', err);
     
     // Fallback tautan langsung dengan token query param yang benar (kalebox_token)
-    const base = 'http://localhost:8000/api';
+    const apiBase = (api.defaults.baseURL || 'http://192.168.1.50:8000/api').replace(/\/+$/, '');
+    const serverOrigin = apiBase.replace(/\/api$/, '');
     const path = endpointUrl.startsWith('/') ? endpointUrl : `/${endpointUrl}`;
     const cleanPath = path.startsWith('/api') ? path : `/api${path}`;
     const separator = cleanPath.includes('?') ? '&' : '?';
-    const directUrl = `http://localhost:8000${cleanPath}${separator}token=${encodeURIComponent(token)}`;
+    const directUrl = `${serverOrigin}${cleanPath}${separator}token=${encodeURIComponent(token)}`;
     
     window.open(directUrl, '_blank');
     return false;

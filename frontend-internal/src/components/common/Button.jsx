@@ -18,6 +18,8 @@ export const Button = ({
   const variantStyles = {
     primary: 'bg-[#DE0E86] text-white hover:bg-[#C50B75] shadow-md shadow-[#DE0E86]/20',
     secondary: 'bg-[#004582] text-white hover:bg-[#003362] shadow-md shadow-[#004582]/20',
+    success: 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-md shadow-emerald-600/20',
+    outline: 'bg-white text-[#004582] border border-[#004582]/25 hover:bg-[#F0F6FB]',
     light: 'bg-[#F0F6FB] text-[#004582] hover:bg-[#E2EDF7]',
     danger: 'bg-[#DC2626] text-white hover:bg-[#B91C1C] shadow-md shadow-[#DC2626]/20',
     ghost: 'bg-transparent text-[#004582] hover:bg-[#F0F6FB]',

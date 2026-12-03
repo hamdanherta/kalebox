@@ -12,7 +12,18 @@ class EmployeeStatusController extends Controller
     {
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => EmployeeStatus::withCount('employees')->orderBy('name')->get(),
+        ]);
+    }
+
+    public function show($employeeStatus)
+    {
+        $employeeStatus = $employeeStatus instanceof EmployeeStatus ? $employeeStatus : EmployeeStatus::withCount('employees')->findOrFail($employeeStatus);
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'data' => $employeeStatus,
         ]);
     }
 
@@ -33,6 +44,7 @@ class EmployeeStatusController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Status karyawan berhasil ditambahkan.',
             'data' => $status,
         ], 201);
@@ -56,6 +68,7 @@ class EmployeeStatusController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Status karyawan berhasil diperbarui.',
             'data' => $employeeStatus,
         ]);
@@ -67,12 +80,13 @@ class EmployeeStatusController extends Controller
         if ($employeeStatus->employees()->count() > 0) {
             return response()->json([
                 'success' => false,
+                'status' => 'error',
                 'message' => 'Status karyawan tidak dapat dihapus karena masih digunakan karyawan aktif.',
             ], 422);
         }
         $employeeStatus->delete();
         AuditLog::log('delete_employee_status', 'employee_statuses', $employeeStatus->id);
 
-        return response()->json(['success' => true, 'message' => 'Status karyawan berhasil dihapus.']);
+        return response()->json(['success' => true, 'status' => 'success', 'message' => 'Status karyawan berhasil dihapus.']);
     }
 }

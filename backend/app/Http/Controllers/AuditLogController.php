@@ -22,6 +22,7 @@ class AuditLogController extends Controller
         $logs = $query->orderBy('created_at', 'desc')->paginate($request->get('per_page', 30));
 
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'data' => $logs
         ]);

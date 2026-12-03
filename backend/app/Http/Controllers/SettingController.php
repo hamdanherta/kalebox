@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Setting;
 use Illuminate\Http\Request;
 
@@ -15,6 +16,7 @@ class SettingController extends Controller
         });
 
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'data' => $settings
         ]);
@@ -46,7 +48,10 @@ class SettingController extends Controller
             }
         }
 
+        AuditLog::log('update_settings', 'settings', null, null, array_filter($data, fn($v) => $v !== null));
+
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'message' => 'Pengaturan sistem berhasil diperbarui'
         ]);

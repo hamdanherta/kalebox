@@ -13,6 +13,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { Table } from '../../components/common/Table';
 import { Skeleton } from '../../components/common/Skeleton';
 import EmptyState from '../../components/common/EmptyState';
+import { getImageUrl } from '../../utils/imageUrl';
 import {
   Package,
   Layers,
@@ -43,12 +44,10 @@ export const ProductsPage = () => {
   const [productForm, setProductForm] = useState({
     name: '',
     category_id: '',
+    material_id: '',
     description: '',
-    default_length_cm: '',
-    default_width_cm: '',
-    default_height_cm: '',
     min_order: 500,
-    base_price: '',
+    unit_price: '',
     is_active: true,
   });
   const [productImages, setProductImages] = useState([]);
@@ -58,11 +57,9 @@ export const ProductsPage = () => {
   const [editingMaster, setEditingMaster] = useState(null);
   const [masterForm, setMasterForm] = useState({
     name: '',
+    category_id: '',
     description: '',
-    grammage: '',
-    is_food_grade: true,
-    price_per_unit: '',
-    extra_price: '',
+    price: '',
   });
 
   // Delete Confirmation
@@ -79,17 +76,18 @@ export const ProductsPage = () => {
     try {
       const [prodRes, catRes, matRes, finRes, cutRes] = await Promise.all([
         api.get('/products?per_page=100'),
-        api.get('/product-categories'),
-        api.get('/materials'),
-        api.get('/finishings'),
-        api.get('/cuttings'),
+        api.get('/product-categories?per_page=100'),
+        api.get('/materials?per_page=100'),
+        api.get('/finishings?per_page=100'),
+        api.get('/cuttings?per_page=100'),
       ]);
 
-      if (prodRes.data?.status === 'success') setProducts(prodRes.data.data?.data || []);
-      if (catRes.data?.status === 'success') setCategories(catRes.data.data || []);
-      if (matRes.data?.status === 'success') setMaterials(matRes.data.data || []);
-      if (finRes.data?.status === 'success') setFinishings(finRes.data.data || []);
-      if (cutRes.data?.status === 'success') setCuttings(cutRes.data.data || []);
+      const unwrap = (r) => r?.data?.data?.data || r?.data?.data || [];
+      if (prodRes.data?.success || prodRes.data?.status === 'success') setProducts(unwrap(prodRes));
+      if (catRes.data?.success || catRes.data?.status === 'success') setCategories(unwrap(catRes));
+      if (matRes.data?.success || matRes.data?.status === 'success') setMaterials(unwrap(matRes));
+      if (finRes.data?.success || finRes.data?.status === 'success') setFinishings(unwrap(finRes));
+      if (cutRes.data?.success || cutRes.data?.status === 'success') setCuttings(unwrap(cutRes));
     } catch (err) {
       console.error('Failed to load products data', err);
     } finally {
@@ -106,27 +104,23 @@ export const ProductsPage = () => {
     if (prod) {
       setEditingProduct(prod);
       setProductForm({
-        name: prod.name,
-        category_id: prod.category_id,
+        name: prod.name || '',
+        category_id: prod.category_id || '',
+        material_id: prod.material_id || '',
         description: prod.description || '',
-        default_length_cm: prod.default_length_cm || '',
-        default_width_cm: prod.default_width_cm || '',
-        default_height_cm: prod.default_height_cm || '',
-        min_order: prod.min_order,
-        base_price: prod.base_price,
-        is_active: prod.is_active,
+        min_order: prod.min_order || 1,
+        unit_price: prod.unit_price ?? prod.base_price ?? '',
+        is_active: prod.is_active ?? true,
       });
     } else {
       setEditingProduct(null);
       setProductForm({
         name: '',
         category_id: categories[0]?.id || '',
+        material_id: materials[0]?.id || '',
         description: '',
-        default_length_cm: '',
-        default_width_cm: '',
-        default_height_cm: '',
         min_order: 500,
-        base_price: '',
+        unit_price: '',
         is_active: true,
       });
     }
@@ -138,9 +132,13 @@ export const ProductsPage = () => {
     e.preventDefault();
     try {
       const formData = new FormData();
-      Object.keys(productForm).forEach((key) => {
-        formData.append(key, productForm[key]);
-      });
+      formData.append('name', productForm.name);
+      formData.append('category_id', productForm.category_id);
+      if (productForm.material_id) formData.append('material_id', productForm.material_id);
+      formData.append('description', productForm.description || '-');
+      formData.append('min_order', productForm.min_order);
+      formData.append('unit_price', productForm.unit_price);
+      formData.append('is_active', productForm.is_active ? 1 : 0);
 
       if (productImages.length > 0) {
         Array.from(productImages).forEach((file) => {
@@ -174,20 +172,16 @@ export const ProductsPage = () => {
     if (item) {
       setMasterForm({
         name: item.name || '',
+        category_id: item.category_id || categories[0]?.id || '',
         description: item.description || '',
-        grammage: item.grammage || '',
-        is_food_grade: item.is_food_grade ?? true,
-        price_per_unit: item.price_per_unit || '',
-        extra_price: item.extra_price || '',
+        price: item.price ?? item.price_per_unit ?? '',
       });
     } else {
       setMasterForm({
         name: '',
+        category_id: categories[0]?.id || '',
         description: '',
-        grammage: '',
-        is_food_grade: true,
-        price_per_unit: '',
-        extra_price: '',
+        price: '',
       });
     }
     setMasterModalOpen(true);
@@ -307,16 +301,18 @@ export const ProductsPage = () => {
           <Table
             headers={[
               'Gambar',
-              'Nama Produk',
+              'Nama & Kode Produk',
               'Kategori',
-              'Dimensi (P x L x T)',
+              'Bahan Baku',
               'Min. Order',
-              'Harga Dasar',
+              'Harga Satuan',
+              'Status',
               'Aksi',
             ]}
           >
             {products.map((prod) => {
-              const primaryImg = prod.images?.find((img) => img.is_primary)?.image_path || prod.images?.[0]?.image_path;
+              const rawImg = prod.cover_image || prod.images?.find((img) => img.is_primary)?.image_path || prod.images?.[0]?.image_path;
+              const primaryImg = rawImg ? getImageUrl(rawImg) : null;
               return (
                 <tr key={prod.id} className="hover:bg-[#F0F6FB]/50 transition-colors">
                   <td className="py-4 px-6">
@@ -328,16 +324,24 @@ export const ProductsPage = () => {
                       )}
                     </div>
                   </td>
-                  <td className="py-4 px-6 font-bold text-[#004582]">{prod.name}</td>
+                  <td className="py-4 px-6">
+                    <p className="font-bold text-[#004582]">{prod.name}</p>
+                    <p className="text-[11px] font-mono text-slate-400">{prod.product_code || '-'}</p>
+                  </td>
                   <td className="py-4 px-6">
                     <Badge variant="secondary" size="sm">{prod.category?.name || '-'}</Badge>
                   </td>
                   <td className="py-4 px-6 text-xs text-slate-600 font-medium">
-                    {prod.default_length_cm} x {prod.default_width_cm} x {prod.default_height_cm} cm
+                    {prod.material?.name || '-'}
                   </td>
                   <td className="py-4 px-6 font-bold text-[#004582]">{prod.min_order} pcs</td>
                   <td className="py-4 px-6 font-extrabold text-[#DE0E86]">
-                    Rp {Number(prod.base_price).toLocaleString('id-ID')}
+                    Rp {Number(prod.unit_price ?? prod.base_price ?? 0).toLocaleString('id-ID')}
+                  </td>
+                  <td className="py-4 px-6">
+                    <Badge variant={prod.is_active ? 'success' : 'secondary'} size="sm">
+                      {prod.is_active ? 'Aktif' : 'Nonaktif'}
+                    </Badge>
                   </td>
                   <td className="py-4 px-6">
                     <div className="flex items-center gap-2">
@@ -370,12 +374,12 @@ export const ProductsPage = () => {
           </Table>
         ) : activeTab === 'categories' ? (
           /* Categories Table */
-          <Table headers={['Nama Kategori', 'Slug', 'Deskripsi', 'Aksi']}>
+          <Table headers={['Kode', 'Nama Kategori', 'Jumlah Produk', 'Aksi']}>
             {categories.map((cat) => (
               <tr key={cat.id} className="hover:bg-[#F0F6FB]/50 transition-colors">
+                <td className="py-4 px-6 font-mono text-xs text-slate-500">{cat.category_code || cat.slug}</td>
                 <td className="py-4 px-6 font-bold text-[#004582]">{cat.name}</td>
-                <td className="py-4 px-6 font-mono text-xs text-slate-500">{cat.slug}</td>
-                <td className="py-4 px-6 text-xs text-slate-600">{cat.description || '-'}</td>
+                <td className="py-4 px-6 text-xs text-slate-600">{cat.products_count ?? 0} Produk</td>
                 <td className="py-4 px-6">
                   <div className="flex items-center gap-2">
                     <button
@@ -404,19 +408,18 @@ export const ProductsPage = () => {
           </Table>
         ) : activeTab === 'materials' ? (
           /* Materials Table */
-          <Table headers={['Nama Kertas', 'Gramatur', 'Food Grade', 'Tambahan Harga /pcs', 'Aksi']}>
+          <Table headers={['Kode', 'Nama Bahan', 'Kategori', 'Harga /pcs', 'Deskripsi', 'Aksi']}>
             {materials.map((mat) => (
               <tr key={mat.id} className="hover:bg-[#F0F6FB]/50 transition-colors">
+                <td className="py-4 px-6 font-mono text-xs text-slate-500">{mat.material_code || '-'}</td>
                 <td className="py-4 px-6 font-bold text-[#004582]">{mat.name}</td>
-                <td className="py-4 px-6 text-xs font-semibold text-slate-600">{mat.grammage} gsm</td>
                 <td className="py-4 px-6">
-                  <Badge variant={mat.is_food_grade ? 'success' : 'secondary'} size="sm">
-                    {mat.is_food_grade ? 'Ya, Food Grade' : 'Standard'}
-                  </Badge>
+                  <Badge variant="secondary" size="sm">{mat.category?.name || '-'}</Badge>
                 </td>
                 <td className="py-4 px-6 font-bold text-[#DE0E86]">
-                  +Rp {Number(mat.price_per_unit || 0).toLocaleString('id-ID')}
+                  Rp {Number(mat.price ?? mat.price_per_unit ?? 0).toLocaleString('id-ID')}
                 </td>
+                <td className="py-4 px-6 text-xs text-slate-600 max-w-xs truncate">{mat.description || '-'}</td>
                 <td className="py-4 px-6">
                   <div className="flex items-center gap-2">
                     <button
@@ -445,14 +448,11 @@ export const ProductsPage = () => {
           </Table>
         ) : activeTab === 'finishings' ? (
           /* Finishings Table */
-          <Table headers={['Nama Finishing', 'Biaya Tambahan /pcs', 'Deskripsi', 'Aksi']}>
+          <Table headers={['Kode', 'Nama Finishing', 'Aksi']}>
             {finishings.map((fin) => (
               <tr key={fin.id} className="hover:bg-[#F0F6FB]/50 transition-colors">
+                <td className="py-4 px-6 font-mono text-xs text-slate-500">{fin.finishing_code || '-'}</td>
                 <td className="py-4 px-6 font-bold text-[#004582]">{fin.name}</td>
-                <td className="py-4 px-6 font-bold text-[#DE0E86]">
-                  +Rp {Number(fin.extra_price || 0).toLocaleString('id-ID')}
-                </td>
-                <td className="py-4 px-6 text-xs text-slate-600">{fin.description || '-'}</td>
                 <td className="py-4 px-6">
                   <div className="flex items-center gap-2">
                     <button
@@ -481,14 +481,11 @@ export const ProductsPage = () => {
           </Table>
         ) : (
           /* Cuttings Table */
-          <Table headers={['Nama Cutting / Pond', 'Biaya Tambahan /pcs', 'Deskripsi', 'Aksi']}>
+          <Table headers={['Kode', 'Nama Cutting / Pond', 'Aksi']}>
             {cuttings.map((cut) => (
               <tr key={cut.id} className="hover:bg-[#F0F6FB]/50 transition-colors">
+                <td className="py-4 px-6 font-mono text-xs text-slate-500">{cut.cutting_code || '-'}</td>
                 <td className="py-4 px-6 font-bold text-[#004582]">{cut.name}</td>
-                <td className="py-4 px-6 font-bold text-[#DE0E86]">
-                  +Rp {Number(cut.extra_price || 0).toLocaleString('id-ID')}
-                </td>
-                <td className="py-4 px-6 text-xs text-slate-600">{cut.description || '-'}</td>
                 <td className="py-4 px-6">
                   <div className="flex items-center gap-2">
                     <button
@@ -546,36 +543,23 @@ export const ProductsPage = () => {
             </Select>
           </div>
 
+          <Select
+            label="Bahan Baku / Kertas"
+            value={productForm.material_id}
+            onChange={(e) => setProductForm({ ...productForm, material_id: e.target.value })}
+          >
+            <option value="">Pilih Bahan (Opsional)...</option>
+            {materials.map((m) => (
+              <option key={m.id} value={m.id}>{m.name}</option>
+            ))}
+          </Select>
+
           <Textarea
             label="Deskripsi Produk"
             rows={2}
             value={productForm.description}
             onChange={(e) => setProductForm({ ...productForm, description: e.target.value })}
           />
-
-          <div className="grid grid-cols-3 gap-3 bg-[#F0F6FB] p-3 rounded-[18px]">
-            <Input
-              label="P Default (cm)"
-              type="number"
-              step="0.1"
-              value={productForm.default_length_cm}
-              onChange={(e) => setProductForm({ ...productForm, default_length_cm: e.target.value })}
-            />
-            <Input
-              label="L Default (cm)"
-              type="number"
-              step="0.1"
-              value={productForm.default_width_cm}
-              onChange={(e) => setProductForm({ ...productForm, default_width_cm: e.target.value })}
-            />
-            <Input
-              label="T Default (cm)"
-              type="number"
-              step="0.1"
-              value={productForm.default_height_cm}
-              onChange={(e) => setProductForm({ ...productForm, default_height_cm: e.target.value })}
-            />
-          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
@@ -587,13 +571,26 @@ export const ProductsPage = () => {
               onChange={(e) => setProductForm({ ...productForm, min_order: Number(e.target.value) })}
             />
             <Input
-              label="Harga Dasar /pcs (Rp)"
+              label="Harga Satuan /pcs (Rp)"
               type="number"
               required
               min={0}
-              value={productForm.base_price}
-              onChange={(e) => setProductForm({ ...productForm, base_price: Number(e.target.value) })}
+              value={productForm.unit_price}
+              onChange={(e) => setProductForm({ ...productForm, unit_price: Number(e.target.value) })}
             />
+          </div>
+
+          <div className="flex items-center gap-2 p-3 bg-[#F0F6FB] rounded-[16px]">
+            <input
+              type="checkbox"
+              id="product-active-check"
+              checked={Boolean(productForm.is_active)}
+              onChange={(e) => setProductForm({ ...productForm, is_active: e.target.checked })}
+              className="w-4 h-4 text-[#DE0E86] rounded"
+            />
+            <label htmlFor="product-active-check" className="text-xs font-bold text-[#004582] cursor-pointer">
+              Tampilkan Produk di Katalog Publik (Aktif)
+            </label>
           </div>
 
           <div>
@@ -632,47 +629,33 @@ export const ProductsPage = () => {
 
           {activeTab === 'materials' && (
             <>
+              <Select
+                label="Kategori Produk"
+                required
+                value={masterForm.category_id}
+                onChange={(e) => setMasterForm({ ...masterForm, category_id: e.target.value })}
+              >
+                <option value="">Pilih Kategori...</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </Select>
               <Input
-                label="Gramatur Kertas (gsm)"
+                label="Harga per Pcs (Rp)"
                 type="number"
-                value={masterForm.grammage}
-                onChange={(e) => setMasterForm({ ...masterForm, grammage: e.target.value })}
+                min={0}
+                required
+                value={masterForm.price}
+                onChange={(e) => setMasterForm({ ...masterForm, price: e.target.value })}
               />
-              <div className="flex items-center gap-2 p-3 bg-[#F0F6FB] rounded-[16px]">
-                <input
-                  type="checkbox"
-                  id="food-grade-check"
-                  checked={masterForm.is_food_grade}
-                  onChange={(e) => setMasterForm({ ...masterForm, is_food_grade: e.target.checked })}
-                />
-                <label htmlFor="food-grade-check" className="text-xs font-bold text-[#004582] cursor-pointer">
-                  Bahan Bersertifikasi Food Grade
-                </label>
-              </div>
-              <Input
-                label="Tambahan Harga per Pcs (Rp)"
-                type="number"
-                value={masterForm.price_per_unit}
-                onChange={(e) => setMasterForm({ ...masterForm, price_per_unit: e.target.value })}
+              <Textarea
+                label="Deskripsi / Spesifikasi Bahan"
+                rows={2}
+                value={masterForm.description}
+                onChange={(e) => setMasterForm({ ...masterForm, description: e.target.value })}
               />
             </>
           )}
-
-          {(activeTab === 'finishings' || activeTab === 'cuttings') && (
-            <Input
-              label="Biaya Tambahan per Pcs (Rp)"
-              type="number"
-              value={masterForm.extra_price}
-              onChange={(e) => setMasterForm({ ...masterForm, extra_price: e.target.value })}
-            />
-          )}
-
-          <Textarea
-            label="Deskripsi / Catatan"
-            rows={2}
-            value={masterForm.description}
-            onChange={(e) => setMasterForm({ ...masterForm, description: e.target.value })}
-          />
 
           <Button type="submit" variant="primary" className="w-full">
             Simpan Item

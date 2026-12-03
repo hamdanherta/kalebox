@@ -13,10 +13,13 @@ class ClientController extends Controller
         $query = Client::withCount('orders');
 
         if ($request->filled('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%')
-                  ->orWhere('client_code', 'like', '%' . $request->search . '%')
-                  ->orWhere('phone', 'like', '%' . $request->search . '%')
-                  ->orWhere('email', 'like', '%' . $request->search . '%');
+            $s = $request->search;
+            $query->where(function ($q) use ($s) {
+                $q->where('name', 'like', '%' . $s . '%')
+                  ->orWhere('client_code', 'like', '%' . $s . '%')
+                  ->orWhere('phone', 'like', '%' . $s . '%')
+                  ->orWhere('email', 'like', '%' . $s . '%');
+            });
         }
 
         if ($request->filled('client_type')) {
@@ -29,6 +32,7 @@ class ClientController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => $query->orderBy('created_at', 'desc')->paginate($request->get('per_page', 15)),
         ]);
     }
@@ -38,6 +42,7 @@ class ClientController extends Controller
         $client = $client instanceof Client ? $client : Client::findOrFail($client);
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => $client->load(['orders.product', 'orders.category']),
         ]);
     }
@@ -54,7 +59,10 @@ class ClientController extends Controller
         ]);
 
         $count = Client::withTrashed()->count() + 1;
-        $code = 'CLN-' . str_pad($count, 5, '0', STR_PAD_LEFT);
+        do {
+            $code = 'CLN-' . str_pad($count, 5, '0', STR_PAD_LEFT);
+            $count++;
+        } while (Client::withTrashed()->where('client_code', $code)->exists());
 
         $client = Client::create([
             'client_code' => $code,
@@ -70,6 +78,7 @@ class ClientController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data klien berhasil ditambahkan.',
             'data' => $client,
         ], 201);
@@ -102,6 +111,7 @@ class ClientController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data klien berhasil diperbarui.',
             'data' => $client,
         ]);
@@ -115,6 +125,7 @@ class ClientController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data klien berhasil dihapus.',
         ]);
     }

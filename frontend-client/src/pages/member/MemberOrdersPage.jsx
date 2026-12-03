@@ -17,7 +17,7 @@ export const MemberOrdersPage = () => {
     const fetchOrders = async () => {
       try {
         const res = await api.get('/member/orders');
-        if (res.data?.status === 'success') {
+        if (res.data?.success || res.data?.status === 'success') {
           setOrders(res.data.data?.data || res.data.data || []);
         }
       } catch (err) {
@@ -72,11 +72,13 @@ export const MemberOrdersPage = () => {
                   <span className="font-extrabold text-[#004582] text-base">{ord.order_number}</span>
                   <Badge
                     variant={
-                      ord.status === 'completed'
+                      ord.status === 'Pesanan Siap Diambil/Dikirim'
                         ? 'success'
-                        : ord.status === 'pending_payment'
+                        : ord.status === 'Pesanan Telah Masuk'
                         ? 'warning'
-                        : 'primary'
+                        : ord.status === 'Pesanan Sedang Revisi'
+                        ? 'primary'
+                        : 'secondary'
                     }
                     size="sm"
                   >
@@ -94,11 +96,10 @@ export const MemberOrdersPage = () => {
                 <div className="text-xs text-slate-600 space-y-0.5 font-medium">
                   <p className="text-sm font-bold text-[#004582]">{ord.product?.name || 'Box Custom'}</p>
                   <p>
-                    {ord.custom_length_cm} x {ord.custom_width_cm} x {ord.custom_height_cm} cm •{' '}
-                    {ord.material?.name || 'Bahan Standar'} • {ord.quantity} pcs
+                    {ord.product?.material?.name || ord.category?.name || 'Bahan Standar'} • {ord.finishing?.name || 'Standar'} • {ord.quantity} pcs
                   </p>
                   <p className="font-extrabold text-[#DE0E86] text-sm pt-1">
-                    Rp {Number(ord.total_amount).toLocaleString('id-ID')}
+                    Rp {Number(ord.total_price || ord.total_amount || 0).toLocaleString('id-ID')}
                   </p>
                 </div>
               </div>

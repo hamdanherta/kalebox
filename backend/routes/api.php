@@ -94,12 +94,15 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/profile', [MemberController::class, 'updateProfile']);
     });
 
+    // Invoice PDF dapat diunduh oleh karyawan internal maupun member pemilik pesanan (cek otorisasi di controller)
+    Route::get('/orders/{id}/invoice-pdf', [OrderController::class, 'downloadInvoicePdf']);
+
     /*
     |--------------------------------------------------------------------------
-    | Internal Employee Routes (Role 1 - 5)
+    | Internal Employee Routes (Semua Karyawan Internal: Role 1 - 5 & Keuangan)
     |--------------------------------------------------------------------------
     */
-    Route::middleware('role:owner,manager,admin,design,staff')->group(function () {
+    Route::middleware('role:owner,manager,admin,design,staff,keuangan')->group(function () {
         // Dashboard
         Route::get('/dashboard', [DashboardController::class, 'index']);
 
@@ -121,8 +124,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/orders', [OrderController::class, 'index']);
         Route::get('/orders/{id}', [OrderController::class, 'show']);
         Route::post('/orders/internal', [OrderController::class, 'storeInternal']);
+        Route::put('/orders/{id}', [OrderController::class, 'update']);
+        Route::delete('/orders/{id}', [OrderController::class, 'destroy']);
         Route::put('/orders/{id}/verify-payment', [OrderController::class, 'verifyPayment']);
         Route::put('/orders/{id}/assign', [OrderController::class, 'assignTeam']);
+        Route::put('/orders/{id}/priority', [OrderController::class, 'togglePriority']);
         Route::put('/orders/{id}/start-work', [OrderController::class, 'startWork']);
         Route::post('/orders/{id}/submit-design', [OrderController::class, 'submitDesign']);
         Route::put('/orders/{id}/forward-revision', [OrderController::class, 'forwardRevisionToDesigner']);
@@ -130,7 +136,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/orders/{id}/send-to-print', [OrderController::class, 'sendToPrint']);
         Route::put('/orders/{id}/mark-ready', [OrderController::class, 'markReady']);
         Route::put('/orders/{id}/status', [OrderController::class, 'updateStatus']);
-        Route::get('/orders/{id}/invoice-pdf', [OrderController::class, 'downloadInvoicePdf']);
         Route::get('/orders/{id}/spk-pdf', [OrderController::class, 'downloadSpkPdf']);
 
         // Konten Promosi
@@ -138,6 +143,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/contents/{id}', [ContentController::class, 'show']);
         Route::post('/contents', [ContentController::class, 'store']);
         Route::put('/contents/{id}', [ContentController::class, 'update']);
+        Route::put('/contents/{id}/priority', [ContentController::class, 'togglePriority']);
         Route::put('/contents/{id}/advance-status', [ContentController::class, 'advanceStatus']);
         Route::put('/contents/{id}/queue', [ContentController::class, 'queue']);
         Route::put('/contents/{id}/start-work', [ContentController::class, 'startWork']);
@@ -152,24 +158,62 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/promotion-platforms', [PromotionPlatformController::class, 'index']);
         Route::get('/promotion-platforms/{id}', [PromotionPlatformController::class, 'show']);
 
-        // Master Produk
+        // Daftar Karyawan & Vendor (Read-Only untuk penugasan tim pesanan & naik cetak oleh Admin)
+        Route::get('/employees', [EmployeeController::class, 'index']);
+        Route::get('/vendors', [VendorController::class, 'index']);
+        Route::get('/vendors/{id}', [VendorController::class, 'show']);
+    });
+
+    /*
+    |--------------------------------------------------------------------------
+    | Operational Catalog & Partners Routes (Owner, Manager, Admin)
+    |--------------------------------------------------------------------------
+    */
+    Route::middleware('role:owner,manager,admin')->group(function () {
+        // Master Produk & Kategori
         Route::post('/products', [ProductController::class, 'store']);
         Route::put('/products/{id}', [ProductController::class, 'update']);
         Route::delete('/products/{id}', [ProductController::class, 'destroy']);
+        Route::apiResource('product-categories', ProductCategoryController::class)->except(['index']);
         Route::apiResource('materials', MaterialController::class)->except(['index']);
         Route::apiResource('finishings', FinishingController::class)->except(['index']);
         Route::apiResource('cuttings', CuttingController::class)->except(['index']);
 
-        // Master Mitra & Klien (Klien & Member bisa dikelola oleh Role 3, 2, 1)
+        // Master Mitra Klien & Member
         Route::get('/clients', [ClientController::class, 'index']);
         Route::get('/clients/{id}', [ClientController::class, 'show']);
         Route::post('/clients', [ClientController::class, 'store']);
         Route::put('/clients/{id}', [ClientController::class, 'update']);
         Route::delete('/clients/{id}', [ClientController::class, 'destroy']);
         Route::get('/members', [MemberController::class, 'index']);
+        Route::post('/members', [MemberController::class, 'store']);
+        Route::put('/members/{id}', [MemberController::class, 'update']);
+        Route::delete('/members/{id}', [MemberController::class, 'destroy']);
+    });
 
-        // Daftar Karyawan (Read-Only untuk penugasan tim pesanan oleh Admin)
-        Route::get('/employees', [EmployeeController::class, 'index']);
+    /*
+    |--------------------------------------------------------------------------
+    | Finance & Payroll Routes (Owner, Manager & Keuangan)
+    |--------------------------------------------------------------------------
+    */
+    Route::middleware('role:owner,manager,keuangan')->group(function () {
+        // Penggajian (Payroll) & Master Bonus (Read)
+        Route::get('/bonuses', [BonusController::class, 'index']);
+        Route::get('/payrolls', [PayrollController::class, 'index']);
+        Route::get('/payrolls/{id}', [PayrollController::class, 'show']);
+        Route::post('/payrolls', [PayrollController::class, 'store']);
+        Route::put('/payrolls/{id}', [PayrollController::class, 'update']);
+        Route::delete('/payrolls/{id}', [PayrollController::class, 'destroy']);
+        Route::post('/payrolls/generate', [PayrollController::class, 'generateMonthly']);
+        Route::put('/payrolls/{id}/status', [PayrollController::class, 'updateStatus']);
+        Route::post('/payrolls/{id}/bonus', [PayrollController::class, 'setBonus']);
+        Route::get('/payrolls/{id}/slip-pdf', [PayrollController::class, 'downloadPayslipPdf']);
+
+        // Keuangan & Kas
+        Route::get('/finance', [FinanceController::class, 'index']);
+        Route::get('/finance/summary', [FinanceController::class, 'summary']);
+        Route::post('/finance', [FinanceController::class, 'store']);
+        Route::put('/finance/{id}', [FinanceController::class, 'update']);
     });
 
     /*
@@ -200,33 +244,17 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('positions', PositionController::class);
         Route::apiResource('employee-statuses', EmployeeStatusController::class);
         Route::apiResource('work-schedules', WorkScheduleController::class);
-        Route::apiResource('bonuses', BonusController::class);
+        Route::apiResource('bonuses', BonusController::class)->except(['index']);
         Route::apiResource('registration-codes', RegistrationCodeController::class);
 
-        // Payroll Management (Role 2, 1 - Penggajian hanya untuk Owner & Manager)
-        Route::get('/payrolls', [PayrollController::class, 'index']);
-        Route::get('/payrolls/{id}', [PayrollController::class, 'show']);
-        Route::post('/payrolls', [PayrollController::class, 'store']);
-        Route::put('/payrolls/{id}', [PayrollController::class, 'update']);
-        Route::delete('/payrolls/{id}', [PayrollController::class, 'destroy']);
-        Route::post('/payrolls/generate', [PayrollController::class, 'generateMonthly']);
-        Route::put('/payrolls/{id}/status', [PayrollController::class, 'updateStatus']);
-        Route::post('/payrolls/{id}/bonus', [PayrollController::class, 'setBonus']);
-        Route::get('/payrolls/{id}/slip-pdf', [PayrollController::class, 'downloadPayslipPdf']);
-
-        // Master Khusus Eksekutif (Kategori Produk, Vendor, QRIS, Platform Promosi)
-        Route::apiResource('product-categories', ProductCategoryController::class)->except(['index']);
-        Route::apiResource('vendors', VendorController::class);
+        // Master Khusus Eksekutif (Vendor Write, QRIS, Platform Promosi)
+        Route::apiResource('vendors', VendorController::class)->except(['index', 'show']);
         Route::apiResource('qris', QrisSettingController::class);
+        Route::put('/qris/{id}/active', [QrisSettingController::class, 'setActive']);
         Route::post('/promotion-platforms', [PromotionPlatformController::class, 'store']);
         Route::put('/promotion-platforms/{id}', [PromotionPlatformController::class, 'update']);
         Route::post('/promotion-platforms/{id}', [PromotionPlatformController::class, 'update']);
         Route::delete('/promotion-platforms/{id}', [PromotionPlatformController::class, 'destroy']);
-
-        // Keuangan & Kas
-        Route::get('/finance', [FinanceController::class, 'index']);
-        Route::get('/finance/summary', [FinanceController::class, 'summary']);
-        Route::post('/finance', [FinanceController::class, 'store']);
 
         // Internal Careers Management
         Route::get('/internal/careers', [CareerController::class, 'internalIndex']);

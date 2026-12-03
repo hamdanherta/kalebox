@@ -9,6 +9,7 @@ import Textarea from '../../components/common/Textarea';
 import Modal from '../../components/common/Modal';
 import { useToast } from '../../context/ToastContext';
 import { Skeleton } from '../../components/common/Skeleton';
+import { getImageUrl } from '../../utils/imageUrl';
 import {
   Search,
   CheckCircle2,
@@ -74,7 +75,7 @@ export const OrderTrackPage = () => {
     }
     // Fetch active QRIS
     api.get('/qris/active').then((res) => {
-      if (res.data?.status === 'success') setActiveQris(res.data.data);
+      if (res.data?.success || res.data?.status === 'success') setActiveQris(res.data.data);
     }).catch(() => {});
   }, [token]);
 
@@ -349,7 +350,7 @@ export const OrderTrackPage = () => {
               <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
                 <div className="md:col-span-5 text-center bg-white p-4 rounded-[24px]">
                   <img
-                    src={activeQris?.qr_image || '/storage/qris/sample_qris.webp'}
+                    src={activeQris?.qr_image ? getImageUrl(activeQris.qr_image) : 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=KALEBOX_PAYMENT'}
                     alt="QRIS Kalebox"
                     className="w-48 h-48 object-contain mx-auto"
                   />
@@ -446,7 +447,7 @@ export const OrderTrackPage = () => {
                       {des.preview_image && (
                         <div className="max-w-xl mx-auto rounded-[20px] overflow-hidden bg-white p-2 shadow-sm">
                           <img
-                            src={des.preview_image}
+                            src={getImageUrl(des.preview_image)}
                             alt={`Pratinjau Desain v${des.version_number || des.version}`}
                             className="w-full max-h-96 object-contain rounded-[14px]"
                           />
@@ -566,7 +567,7 @@ export const OrderTrackPage = () => {
                       <div className="pt-1">
                         <p className="text-[11px] font-bold text-slate-500 mb-1">Gambar Acuan:</p>
                         <img
-                          src={rev.reference_image}
+                          src={getImageUrl(rev.reference_image)}
                           alt="Acuan Revisi"
                           className="w-32 h-32 object-cover rounded-[12px] bg-white p-1"
                         />
@@ -591,9 +592,15 @@ export const OrderTrackPage = () => {
                   <span className="font-bold text-[#004582]">{order.product?.name || '-'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Dimensi Box:</span>
+                  <span>Kategori:</span>
                   <span className="font-bold text-[#004582]">
-                    {order.custom_length_cm} x {order.custom_width_cm} x {order.custom_height_cm} cm
+                    {order.category?.name || '-'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Status Pembayaran:</span>
+                  <span className="font-bold text-[#004582]">
+                    {order.payment_status || 'Belum Dibayar'}
                   </span>
                 </div>
                 <div className="flex justify-between">

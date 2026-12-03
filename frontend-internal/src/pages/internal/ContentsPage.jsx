@@ -13,6 +13,7 @@ import Modal from '../../components/common/Modal';
 import { Table } from '../../components/common/Table';
 import { Skeleton } from '../../components/common/Skeleton';
 import EmptyState from '../../components/common/EmptyState';
+import { getImageUrl } from '../../utils/imageUrl';
 import {
   Share2,
   Plus,
@@ -725,9 +726,7 @@ export const ContentsPage = () => {
 
   const getLogoSrc = (logoPath) => {
     if (!logoPath) return null;
-    if (logoPath.startsWith('http://') || logoPath.startsWith('https://')) return logoPath;
-    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
-    return `${backendUrl}${logoPath.startsWith('/') ? '' : '/'}${logoPath}`;
+    return getImageUrl(logoPath);
   };
 
   const contentStages = [
@@ -1350,11 +1349,11 @@ export const ContentsPage = () => {
             <Button
               type="submit"
               variant="primary"
-              loading={isSubmittingPlatform}
+              isLoading={isSubmittingPlatform}
               disabled={isSubmittingPlatform}
               className="shadow-sm"
             >
-              {isSubmittingPlatform ? 'Menyimpan...' : (editingPlatform ? 'Simpan Perubahan' : 'Tambahkan Platform')}
+              {editingPlatform ? 'Simpan Perubahan' : 'Tambahkan Platform'}
             </Button>
           </div>
         </form>
@@ -1390,7 +1389,7 @@ export const ContentsPage = () => {
             <Button
               type="button"
               variant="danger"
-              loading={isDeletingPlatform}
+              isLoading={isDeletingPlatform}
               disabled={isDeletingPlatform || (platformToDelete?.contents_count > 0)}
               onClick={handleDeletePlatform}
               icon={Trash2}
@@ -1541,7 +1540,7 @@ export const ContentsPage = () => {
             <Button
               type="button"
               variant="danger"
-              loading={isDeletingContent}
+              isLoading={isDeletingContent}
               disabled={isDeletingContent}
               onClick={handleDeleteContent}
               icon={Trash2}
@@ -2198,7 +2197,7 @@ export const ContentsPage = () => {
             <Button
               type="submit"
               variant="primary"
-              loading={isSubmittingQueue}
+              isLoading={isSubmittingQueue}
               className="shadow-md bg-[#004582] hover:bg-[#003362]"
             >
               Tugaskan & Masukkan Antrean
@@ -2245,7 +2244,7 @@ export const ContentsPage = () => {
             <Button
               type="submit"
               variant="primary"
-              loading={isSubmittingWork}
+              isLoading={isSubmittingWork}
               className="shadow-md bg-[#DE0E86] hover:bg-pink-700"
             >
               Ajukan ke Admin
@@ -2294,7 +2293,7 @@ export const ContentsPage = () => {
             <Button
               type="submit"
               variant={adminReviewDecision === 'oke' ? 'success' : 'danger'}
-              loading={isSubmittingAdminReview}
+              isLoading={isSubmittingAdminReview}
               className="shadow-md"
             >
               {adminReviewDecision === 'oke' ? 'Konfirmasi ACC (Oke)' : 'Kirim Catatan Revisi'}
@@ -2343,7 +2342,7 @@ export const ContentsPage = () => {
             <Button
               type="submit"
               variant={managerReviewDecision === 'oke' ? 'success' : 'danger'}
-              loading={isSubmittingManagerReview}
+              isLoading={isSubmittingManagerReview}
               className="shadow-md"
             >
               {managerReviewDecision === 'oke' ? 'Konfirmasi ACC Manager' : 'Kirimkan Revisi ke Admin'}
@@ -2385,7 +2384,7 @@ export const ContentsPage = () => {
             <Button
               type="submit"
               variant="primary"
-              loading={isSubmittingForward}
+              isLoading={isSubmittingForward}
               className="shadow-md bg-amber-500 hover:bg-amber-600 text-white"
             >
               Teruskan ke Desainer
@@ -2428,7 +2427,7 @@ export const ContentsPage = () => {
             <Button
               type="submit"
               variant="success"
-              loading={isSubmittingPublish}
+              isLoading={isSubmittingPublish}
               className="shadow-md bg-emerald-600 hover:bg-emerald-700 text-white"
             >
               Konfirmasi Sudah Tayang

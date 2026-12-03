@@ -10,6 +10,8 @@ import Modal from '../../components/common/Modal';
 import Input from '../../components/common/Input';
 import Textarea from '../../components/common/Textarea';
 import { Skeleton } from '../../components/common/Skeleton';
+import { openPdfDocument } from '../../utils/pdfDownloader';
+import { getImageUrl } from '../../utils/imageUrl';
 import {
   TrendingUp,
   ShoppingBag,
@@ -91,6 +93,7 @@ export const DashboardPage = () => {
   const isAdmin = role === 'admin';
   const isDesign = role === 'design';
   const isStaff = role === 'staff';
+  const isKeuangan = role === 'keuangan';
 
   const myAttendance = stats?.my_attendance_today;
   const myLeaves = stats?.my_recent_leaves || [];
@@ -99,15 +102,15 @@ export const DashboardPage = () => {
   const pendingApprovals = stats?.pending_approvals;
   const myAssignedTasks = stats?.my_assigned_tasks || [];
 
-  const contentTasksCount = myAssignedTasks.filter((t) => t.task_type === 'content').length;
+  const contentTasksCount = myAssignedTasks.filter((t) => t.task_type === 'content' || t.task_type === 'content_manager_review').length;
   const orderTasksCount = myAssignedTasks.filter((t) => t.task_type.startsWith('order')).length;
-  const approvalTasksCount = myAssignedTasks.filter((t) => t.task_type.startsWith('approval')).length;
+  const approvalTasksCount = myAssignedTasks.filter((t) => t.task_type.startsWith('approval') || t.task_type === 'content_manager_review').length;
 
   const filteredTasks = myAssignedTasks.filter((task) => {
     if (taskCategoryFilter === 'all') return true;
-    if (taskCategoryFilter === 'content') return task.task_type === 'content';
+    if (taskCategoryFilter === 'content') return task.task_type === 'content' || task.task_type === 'content_manager_review';
     if (taskCategoryFilter === 'order') return task.task_type.startsWith('order');
-    if (taskCategoryFilter === 'approval') return task.task_type.startsWith('approval');
+    if (taskCategoryFilter === 'approval') return task.task_type.startsWith('approval') || task.task_type === 'content_manager_review';
     return true;
   });
 
@@ -344,7 +347,7 @@ export const DashboardPage = () => {
 
               {/* Status Badge Hari Ini */}
               <div>
-                {myAttendance?.status === 'Masuk' ? (
+                {['Masuk', 'Hadir'].includes(myAttendance?.status) ? (
                   <div className="space-y-1">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -700,7 +703,7 @@ export const DashboardPage = () => {
                         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200/80 text-[11px] font-bold text-slate-700">
                           {task.platform_logo && (
                             <img
-                              src={task.platform_logo}
+                              src={getImageUrl(task.platform_logo)}
                               alt=""
                               className="w-3.5 h-3.5 rounded object-cover flex-shrink-0"
                             />
@@ -801,7 +804,7 @@ export const DashboardPage = () => {
                           size="sm"
                           icon={Play}
                           onClick={() => handleStartWork(task)}
-                          loading={actionLoadingTaskId === task.id}
+                          isLoading={actionLoadingTaskId === task.id}
                           className="font-bold shadow-xs bg-[#004582] hover:bg-[#003362]"
                         >
                           Mulai Kerjakan
@@ -831,7 +834,7 @@ export const DashboardPage = () => {
                           size="sm"
                           icon={ArrowRight}
                           onClick={() => handleAdvancePipeline(task, 'Konten Siap Tayang', 'Konten disetujui & siap tayang')}
-                          loading={actionLoadingTaskId === task.id}
+                          isLoading={actionLoadingTaskId === task.id}
                           className="font-bold shadow-xs"
                         >
                           Siapkan Tayang
@@ -845,7 +848,7 @@ export const DashboardPage = () => {
                           size="sm"
                           icon={CheckCheck}
                           onClick={() => handleAdvancePipeline(task, 'Konten Sudah Tayang', 'Konten telah dipublikasikan ke media sosial')}
-                          loading={actionLoadingTaskId === task.id}
+                          isLoading={actionLoadingTaskId === task.id}
                           className="font-bold shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white"
                         >
                           Tandai Sudah Tayang
@@ -859,7 +862,7 @@ export const DashboardPage = () => {
                           size="sm"
                           icon={Play}
                           onClick={() => handleStartWork(task)}
-                          loading={actionLoadingTaskId === task.id}
+                          isLoading={actionLoadingTaskId === task.id}
                           className="font-bold shadow-xs bg-indigo-600 hover:bg-indigo-700"
                         >
                           Mulai Cetak
@@ -873,7 +876,7 @@ export const DashboardPage = () => {
                           size="sm"
                           icon={CheckCircle2}
                           onClick={() => handleAdvancePipeline(task, 'Pesanan Siap Diambil/Dikirim', 'Pesanan selesai dicetak')}
-                          loading={actionLoadingTaskId === task.id}
+                          isLoading={actionLoadingTaskId === task.id}
                           className="font-bold shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white"
                         >
                           Tandai Siap
@@ -1171,8 +1174,8 @@ export const DashboardPage = () => {
                 {stats.new_orders?.map((ord) => (
                   <div key={ord.id} className="p-3 bg-[#F0F6FB] rounded-[20px] flex items-center justify-between text-xs">
                     <div>
-                      <p className="font-bold text-[#004582]">{ord.order_number} • {ord.client?.name}</p>
-                      <p className="text-slate-500">{ord.product?.name} • Rp {Number(ord.total_amount).toLocaleString('id-ID')}</p>
+                      <p className="font-bold text-[#004582]">{ord.order_number} • {ord.customer_name || ord.client?.name}</p>
+                      <p className="text-slate-500">{ord.product?.name} • Rp {Number(ord.total_price || ord.total_amount || 0).toLocaleString('id-ID')}</p>
                     </div>
                     <Link to={`/internal/pesanan?id=${ord.id}`}>
                       <Button variant="primary" size="sm">Verifikasi</Button>
@@ -1252,7 +1255,7 @@ export const DashboardPage = () => {
                     </div>
                     {ord.revisions?.[0] && (
                       <p className="bg-white p-3 rounded-[14px] text-slate-600">
-                        <strong>Catatan Klien:</strong> {ord.revisions[0].notes}
+                        <strong>Catatan Klien:</strong> {ord.revisions[0].revision_notes || ord.revisions[0].notes}
                       </p>
                     )}
                   </div>
@@ -1287,14 +1290,18 @@ export const DashboardPage = () => {
                       </div>
                       <p className="font-semibold text-slate-700">{ord.product?.name} • {ord.quantity} pcs</p>
                       <p className="text-slate-500">
-                        Ukuran: {ord.custom_length_cm}x{ord.custom_width_cm}x{ord.custom_height_cm} cm • Finishing: {ord.finishing?.name || 'Tanpa Finishing'}
+                        Kategori: {ord.category?.name || '-'} • Cutting: {ord.cutting?.name || 'Standar'} • Finishing: {ord.finishing?.name || 'Tanpa Finishing'}
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <a href={`http://localhost:8000/api/orders/${ord.id}/spk-pdf`} target="_blank" rel="noreferrer">
-                        <Button variant="light" size="sm">Cetak SPK</Button>
-                      </a>
+                      <Button
+                        variant="light"
+                        size="sm"
+                        onClick={() => openPdfDocument(`/orders/${ord.id}/spk-pdf`, `spk_${ord.order_number}`)}
+                      >
+                        Cetak SPK
+                      </Button>
                       <Link to={`/internal/pesanan?id=${ord.id}`}>
                         <Button variant="primary" size="sm">Tandai Siap</Button>
                       </Link>
@@ -1304,6 +1311,52 @@ export const DashboardPage = () => {
               </div>
             )}
           </Card>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 5. KEUANGAN VIEW                                                          */}
+      {/* ========================================================================= */}
+      {isKeuangan && stats && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <Card padding="p-6" className="space-y-2">
+              <p className="text-xs font-bold text-slate-400 uppercase">Total Pemasukan</p>
+              <p className="text-2xl font-extrabold text-emerald-700">
+                Rp {Number(stats.total_revenue || 0).toLocaleString('id-ID')}
+              </p>
+              <p className="text-[11px] text-slate-500">Bulan ini: +Rp {Number(stats.this_month_income || 0).toLocaleString('id-ID')}</p>
+            </Card>
+            <Card padding="p-6" className="space-y-2">
+              <p className="text-xs font-bold text-slate-400 uppercase">Total Pengeluaran</p>
+              <p className="text-2xl font-extrabold text-rose-700">
+                Rp {Number(stats.total_expenses || 0).toLocaleString('id-ID')}
+              </p>
+              <p className="text-[11px] text-slate-500">Bulan ini: -Rp {Number(stats.this_month_expense || 0).toLocaleString('id-ID')}</p>
+            </Card>
+            <Card padding="p-6" className="space-y-2">
+              <p className="text-xs font-bold text-slate-400 uppercase">Saldo Kas Bersih</p>
+              <p className="text-2xl font-extrabold text-[#004582]">
+                Rp {Number((stats.total_revenue || 0) - (stats.total_expenses || 0)).toLocaleString('id-ID')}
+              </p>
+              <p className="text-[11px] text-slate-500">Akumulasi kas bersih</p>
+            </Card>
+            <Card padding="p-6" className="space-y-2">
+              <p className="text-xs font-bold text-amber-600 uppercase">Pembayaran Menunggu</p>
+              <p className="text-3xl font-extrabold text-amber-600">{stats.pending_payments_count || 0}</p>
+              <Link to="/internal/pesanan" className="text-[11px] font-bold text-[#DE0E86] hover:underline inline-block">
+                Verifikasi di Pesanan
+              </Link>
+            </Card>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Link to="/internal/keuangan">
+              <Button variant="primary" size="md" icon={DollarSign}>Kelola Keuangan & Kas</Button>
+            </Link>
+            <Link to="/internal/penggajian">
+              <Button variant="secondary" size="md" icon={FileText}>Kelola Penggajian</Button>
+            </Link>
+          </div>
         </div>
       )}
 
@@ -1367,7 +1420,7 @@ export const DashboardPage = () => {
             <Button
               type="submit"
               variant="primary"
-              loading={isSubmittingTask}
+              isLoading={isSubmittingTask}
               disabled={isSubmittingTask}
               icon={Send}
               className="shadow-sm"

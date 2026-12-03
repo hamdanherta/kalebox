@@ -17,6 +17,7 @@ class FinishingController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => $query->orderBy('name')->paginate($request->get('per_page', 20)),
         ]);
     }
@@ -25,7 +26,18 @@ class FinishingController extends Controller
     {
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => Finishing::orderBy('name')->get(),
+        ]);
+    }
+
+    public function show($finishing)
+    {
+        $finishing = $finishing instanceof Finishing ? $finishing : Finishing::findOrFail($finishing);
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'data' => $finishing,
         ]);
     }
 
@@ -34,7 +46,10 @@ class FinishingController extends Controller
         $request->validate(['name' => 'required|string|max:255']);
 
         $count = Finishing::withTrashed()->count() + 1;
-        $code = 'FIN-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+        do {
+            $code = 'FIN-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+            $count++;
+        } while (Finishing::withTrashed()->where('finishing_code', $code)->exists());
 
         $finishing = Finishing::create([
             'finishing_code' => $code,
@@ -45,6 +60,7 @@ class FinishingController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data finishing berhasil ditambahkan.',
             'data' => $finishing,
         ], 201);
@@ -61,6 +77,7 @@ class FinishingController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data finishing berhasil diperbarui.',
             'data' => $finishing,
         ]);
@@ -74,6 +91,7 @@ class FinishingController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data finishing berhasil dihapus.',
         ]);
     }

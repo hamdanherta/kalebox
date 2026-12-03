@@ -13,6 +13,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { Table } from '../../components/common/Table';
 import { Skeleton } from '../../components/common/Skeleton';
 import EmptyState from '../../components/common/EmptyState';
+import { getImageUrl } from '../../utils/imageUrl';
 import {
   Users2,
   Truck,
@@ -69,6 +70,17 @@ export const PartnersPage = () => {
     is_active: true,
   });
   const [qrisImageFile, setQrisImageFile] = useState(null);
+
+  // Member Modal State
+  const [memberModalOpen, setMemberModalOpen] = useState(false);
+  const [editingMember, setEditingMember] = useState(null);
+  const [memberForm, setMemberForm] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    address: '',
+    discount_percent: 5,
+  });
 
   // Confirm Delete Dialog
   const [deleteDialog, setDeleteDialog] = useState({
@@ -240,6 +252,47 @@ export const PartnersPage = () => {
     }
   };
 
+  // --- Member Handlers ---
+  const handleOpenMemberModal = (member = null) => {
+    if (member) {
+      setEditingMember(member);
+      setMemberForm({
+        name: member.name || member.user?.name || '',
+        phone: member.phone || member.user?.phone || '',
+        email: member.email || member.user?.email || '',
+        address: member.address || '',
+        discount_percent: member.discount_percent ?? 5,
+      });
+    } else {
+      setEditingMember(null);
+      setMemberForm({
+        name: '',
+        phone: '',
+        email: '',
+        address: '',
+        discount_percent: 5,
+      });
+    }
+    setMemberModalOpen(true);
+  };
+
+  const handleSaveMember = async (e) => {
+    e.preventDefault();
+    try {
+      if (editingMember) {
+        await api.put(`/members/${editingMember.id}`, memberForm);
+        addToast('Data member berhasil diperbarui!', 'success');
+      } else {
+        await api.post('/members', memberForm);
+        addToast('Member baru berhasil ditambahkan!', 'success');
+      }
+      setMemberModalOpen(false);
+      fetchAll();
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Gagal menyimpan data member', 'error');
+    }
+  };
+
   // --- Delete Handlers ---
   const handleConfirmDelete = async () => {
     setIsDeleting(true);
@@ -253,6 +306,9 @@ export const PartnersPage = () => {
       } else if (deleteDialog.type === 'qris') {
         await api.delete(`/qris/${deleteDialog.id}`);
         addToast('Data QRIS berhasil dihapus!', 'success');
+      } else if (deleteDialog.type === 'member') {
+        await api.delete(`/members/${deleteDialog.id}`);
+        addToast('Data member berhasil dihapus!', 'success');
       }
       setDeleteDialog({ isOpen: false, type: '', id: null, title: '', message: '' });
       fetchAll();
@@ -440,7 +496,7 @@ export const PartnersPage = () => {
             <tr key={q.id} className="hover:bg-[#F0F6FB]/50 transition-colors">
               <td className="py-4 px-6">
                 <div className="w-20 h-20 rounded-[14px] overflow-hidden bg-white p-1.5 shadow-sm border border-slate-100">
-                  <img src={q.qr_image} alt="QRIS" className="w-full h-full object-contain" />
+                  <img src={getImageUrl(q.qr_image)} alt="QRIS" className="w-full h-full object-contain" />
                 </div>
               </td>
               <td className="py-4 px-6 font-bold text-[#004582] text-sm">{q.account_name}</td>
@@ -496,17 +552,22 @@ export const PartnersPage = () => {
           icon={UserCheck}
           title="Belum Ada Member Terdaftar"
           description="Pelanggan yang membuat akun di website dengan kode diskon khusus akan muncul di sini."
+          actionLabel="Tambah Member Baru"
+          onAction={() => handleOpenMemberModal()}
         />
       );
     }
     return (
-      <Table headers={['Nama Member', 'Email', 'WhatsApp', 'Nama Usaha', 'Diskon Khusus', 'Bergabung']}>
+      <Table headers={['No. & Nama Member', 'Email', 'WhatsApp', 'Alamat', 'Diskon Khusus', 'Bergabung', 'Aksi']}>
         {members.map((m) => (
           <tr key={m.id} className="hover:bg-[#F0F6FB]/50 transition-colors">
-            <td className="py-4 px-6 font-bold text-[#004582]">{m.user?.name || '-'}</td>
-            <td className="py-4 px-6 text-xs text-slate-600">{m.user?.email || '-'}</td>
-            <td className="py-4 px-6 text-xs font-semibold text-[#DE0E86]">{m.user?.phone || '-'}</td>
-            <td className="py-4 px-6 text-xs font-bold text-[#004582]">{m.company_name || '-'}</td>
+            <td className="py-4 px-6">
+              <div className="font-bold text-[#004582]">{m.name || m.user?.name || '-'}</div>
+              <div className="text-[11px] font-mono text-slate-400">{m.member_no || '-'}</div>
+            </td>
+            <td className="py-4 px-6 text-xs text-slate-600">{m.email || m.user?.email || '-'}</td>
+            <td className="py-4 px-6 text-xs font-semibold text-[#DE0E86]">{m.phone || m.user?.phone || '-'}</td>
+            <td className="py-4 px-6 text-xs text-slate-600 max-w-xs truncate">{m.address || '-'}</td>
             <td className="py-4 px-6 text-xs">
               <span className="inline-block px-2.5 py-1 bg-pink-50 text-[#DE0E86] font-bold rounded-full">
                 {m.discount_percent ? `${m.discount_percent}%` : '0%'}
@@ -518,6 +579,30 @@ export const PartnersPage = () => {
                 month: 'long',
                 year: 'numeric',
               })}
+            </td>
+            <td className="py-4 px-6">
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => handleOpenMemberModal(m)}
+                  className="p-1.5 text-[#004582] hover:bg-[#F0F6FB] rounded-[10px] transition-colors"
+                  title="Edit Member"
+                >
+                  <Edit2 className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setDeleteDialog({
+                    isOpen: true,
+                    type: 'member',
+                    id: m.id,
+                    title: 'Hapus Data Member',
+                    message: `Apakah Anda yakin ingin menghapus member "${m.name || m.user?.name}"?`,
+                  })}
+                  className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-[10px] transition-colors"
+                  title="Hapus Member"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </td>
           </tr>
         ))}
@@ -553,6 +638,11 @@ export const PartnersPage = () => {
           {activeTab === 'qris' && isExecutive && (
             <Button variant="primary" size="md" icon={Plus} onClick={() => setQrisModalOpen(true)}>
               Upload QRIS Baru
+            </Button>
+          )}
+          {activeTab === 'members' && (
+            <Button variant="primary" size="md" icon={Plus} onClick={() => handleOpenMemberModal()}>
+              Tambah Member Baru
             </Button>
           )}
         </div>
@@ -734,6 +824,55 @@ export const PartnersPage = () => {
         </form>
       </Modal>
 
+      {/* Member Modal (Tambah & Edit) */}
+      <Modal
+        isOpen={memberModalOpen}
+        onClose={() => setMemberModalOpen(false)}
+        title={editingMember ? 'Edit Data Member' : 'Tambah Member Baru'}
+        subtitle="Kelola profil member dan persentase diskon otomatis"
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleSaveMember} className="space-y-4 text-left">
+          <Input
+            label="Nama Lengkap Member"
+            required
+            value={memberForm.name}
+            onChange={(e) => setMemberForm({ ...memberForm, name: e.target.value })}
+          />
+          <Input
+            label="Nomor WhatsApp"
+            required
+            value={memberForm.phone}
+            onChange={(e) => setMemberForm({ ...memberForm, phone: e.target.value })}
+          />
+          <Input
+            label="Email"
+            type="email"
+            required
+            value={memberForm.email}
+            onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })}
+          />
+          <Input
+            label="Diskon Khusus (%)"
+            type="number"
+            min={0}
+            max={100}
+            required
+            value={memberForm.discount_percent}
+            onChange={(e) => setMemberForm({ ...memberForm, discount_percent: Number(e.target.value) })}
+          />
+          <Textarea
+            label="Alamat Lengkap"
+            rows={2}
+            value={memberForm.address}
+            onChange={(e) => setMemberForm({ ...memberForm, address: e.target.value })}
+          />
+          <Button type="submit" variant="primary" className="w-full">
+            {editingMember ? 'Simpan Perubahan Member' : 'Simpan Member Baru'}
+          </Button>
+        </form>
+      </Modal>
+
       {/* Confirm Delete Dialog */}
       <ConfirmDialog
         isOpen={deleteDialog.isOpen}
@@ -744,7 +883,7 @@ export const PartnersPage = () => {
         variant="danger"
         isLoading={isDeleting}
         onConfirm={handleConfirmDelete}
-        onCancel={() => setDeleteDialog({ isOpen: false, type: '', id: null, title: '', message: '' })}
+        onClose={() => setDeleteDialog({ isOpen: false, type: '', id: null, title: '', message: '' })}
       />
     </div>
   );

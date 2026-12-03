@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Career;
 use App\Models\JobApplication;
 use Illuminate\Http\Request;
@@ -12,6 +13,7 @@ class CareerController extends Controller
     {
         $careers = Career::where('is_active', true)->orderBy('created_at', 'desc')->get();
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'data' => $careers
         ]);
@@ -21,6 +23,7 @@ class CareerController extends Controller
     {
         $career = Career::where('is_active', true)->findOrFail($id);
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'data' => $career
         ]);
@@ -47,10 +50,11 @@ class CareerController extends Controller
             'phone' => $data['phone'],
             'cv_file' => $cvPath,
             'cover_letter' => $data['cover_letter'] ?? null,
-            'status' => 'pending',
+            'status' => 'menunggu',
         ]);
 
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'message' => 'Lamaran Anda berhasil dikirim. Tim Kalebox akan meninjau kualifikasi Anda.',
             'data' => $application
@@ -62,6 +66,7 @@ class CareerController extends Controller
     {
         $careers = Career::withCount('applications')->orderBy('created_at', 'desc')->get();
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'data' => $careers
         ]);
@@ -80,8 +85,10 @@ class CareerController extends Controller
         ]);
 
         $career = Career::create($data);
+        AuditLog::log('create_career', 'careers', $career->id, null, ['title' => $career->title]);
 
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'message' => 'Lowongan karir berhasil dibuat',
             'data' => $career
@@ -102,8 +109,10 @@ class CareerController extends Controller
         ]);
 
         $career->update($data);
+        AuditLog::log('update_career', 'careers', $career->id, null, ['title' => $career->title]);
 
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'message' => 'Lowongan karir berhasil diperbarui',
             'data' => $career
@@ -114,8 +123,10 @@ class CareerController extends Controller
     {
         $career = Career::findOrFail($id);
         $career->delete();
+        AuditLog::log('delete_career', 'careers', $career->id);
 
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'message' => 'Lowongan karir berhasil dihapus'
         ]);
@@ -136,6 +147,7 @@ class CareerController extends Controller
         $applications = $query->orderBy('created_at', 'desc')->paginate($request->get('per_page', 20));
 
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'data' => $applications
         ]);
@@ -143,14 +155,33 @@ class CareerController extends Controller
 
     public function updateApplicationStatus(Request $request, $applicationId)
     {
+        $statusMap = [
+            'pending' => 'menunggu',
+            'menunggu' => 'menunggu',
+            'reviewed' => 'diproses',
+            'interviewed' => 'diproses',
+            'diproses' => 'diproses',
+            'accepted' => 'diterima',
+            'diterima' => 'diterima',
+            'rejected' => 'ditolak',
+            'ditolak' => 'ditolak',
+        ];
+
+        $raw = strtolower((string) $request->input('status', ''));
+        if (isset($statusMap[$raw])) {
+            $request->merge(['status' => $statusMap[$raw]]);
+        }
+
         $data = $request->validate([
-            'status' => 'required|in:pending,reviewed,interviewed,accepted,rejected'
+            'status' => 'required|in:menunggu,diproses,diterima,ditolak'
         ]);
 
         $app = JobApplication::findOrFail($applicationId);
         $app->update(['status' => $data['status']]);
+        AuditLog::log('update_application_status', 'job_applications', $app->id, null, ['status' => $data['status']]);
 
         return response()->json([
+            'success' => true,
             'status' => 'success',
             'message' => 'Status lamaran berhasil diperbarui',
             'data' => $app

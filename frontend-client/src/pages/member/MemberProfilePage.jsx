@@ -45,7 +45,7 @@ export const MemberProfilePage = () => {
         address,
       });
 
-      if (res.data?.status === 'success') {
+      if (res.data?.success || res.data?.status === 'success') {
         addToast('Profil berhasil diperbarui', 'success');
         refreshUser();
       }
@@ -66,11 +66,13 @@ export const MemberProfilePage = () => {
     try {
       const res = await api.put('/auth/password', {
         current_password: currentPassword,
+        password: newPassword,
+        password_confirmation: confirmPassword,
         new_password: newPassword,
         new_password_confirmation: confirmPassword,
       });
 
-      if (res.data?.status === 'success') {
+      if (res.data?.success || res.data?.status === 'success') {
         addToast('Kata sandi berhasil diperbarui', 'success');
         setCurrentPassword('');
         setNewPassword('');

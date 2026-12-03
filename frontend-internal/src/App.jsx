@@ -72,7 +72,43 @@ const ExecutiveRoute = ({ children }) => {
     );
   }
 
+  if (!['owner', 'manager'].includes(role)) {
+    return <Navigate to="/internal/dasbor" replace />;
+  }
+
+  return children;
+};
+
+const FinanceRoute = ({ children }) => {
+  const { role, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white">
+        <div className="w-10 h-10 border-4 border-[#DE0E86] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
   if (!['owner', 'manager', 'keuangan'].includes(role)) {
+    return <Navigate to="/internal/dasbor" replace />;
+  }
+
+  return children;
+};
+
+const CatalogPartnerRoute = ({ children }) => {
+  const { role, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white">
+        <div className="w-10 h-10 border-4 border-[#DE0E86] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!['owner', 'manager', 'admin'].includes(role)) {
     return <Navigate to="/internal/dasbor" replace />;
   }
 
@@ -157,7 +193,14 @@ function App() {
                 <Route path="pesanan" element={<OrdersPage />} />
                 <Route path="presensi" element={<AttendancePage />} />
                 <Route path="cuti-lembur" element={<LeavesPage />} />
-                <Route path="produk" element={<ProductsPage />} />
+                <Route
+                  path="produk"
+                  element={
+                    <CatalogPartnerRoute>
+                      <ProductsPage />
+                    </CatalogPartnerRoute>
+                  }
+                />
                 <Route
                   path="karyawan"
                   element={
@@ -166,22 +209,29 @@ function App() {
                     </ExecutiveRoute>
                   }
                 />
-                <Route path="mitra" element={<PartnersPage />} />
+                <Route
+                  path="mitra"
+                  element={
+                    <CatalogPartnerRoute>
+                      <PartnersPage />
+                    </CatalogPartnerRoute>
+                  }
+                />
                 <Route
                   path="penggajian"
                   element={
-                    <ExecutiveRoute>
+                    <FinanceRoute>
                       <PayrollPage />
-                    </ExecutiveRoute>
+                    </FinanceRoute>
                   }
                 />
                 <Route path="konten" element={<ContentsPage />} />
                 <Route
                   path="keuangan"
                   element={
-                    <ExecutiveRoute>
+                    <FinanceRoute>
                       <FinancePage />
-                    </ExecutiveRoute>
+                    </FinanceRoute>
                   }
                 />
                 <Route

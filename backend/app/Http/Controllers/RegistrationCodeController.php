@@ -19,7 +19,18 @@ class RegistrationCodeController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => $codes,
+        ]);
+    }
+
+    public function show($code)
+    {
+        $code = $code instanceof RegistrationCode ? $code : RegistrationCode::with(['role', 'creator', 'user'])->findOrFail($code);
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'data' => $code,
         ]);
     }
 
@@ -34,7 +45,8 @@ class RegistrationCodeController extends Controller
         if ($role->name === 'member') {
             return response()->json([
                 'success' => false,
-                'message' => 'Kode registrasi hanya untuk peran karyawan (Role 1-5).',
+                'status' => 'error',
+                'message' => 'Kode registrasi hanya untuk peran karyawan internal.',
             ], 422);
         }
 
@@ -52,6 +64,7 @@ class RegistrationCodeController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Kode undangan karyawan berhasil dibuat.',
             'data' => $regCode->load('role'),
         ], 201);
@@ -63,6 +76,7 @@ class RegistrationCodeController extends Controller
         $code->delete();
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Kode undangan berhasil dihapus.',
         ]);
     }

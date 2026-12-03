@@ -329,7 +329,7 @@ class AttendanceController extends Controller
         }
 
         // Aturan bisnis: Absen keluar sebelum jam akhir kerja -> dianggap Tidak Masuk hari itu, kecuali sedang lembur
-        $endTime = Carbon::parse($employee->start_time ?: '17:00:00');
+        $endTime = Carbon::parse($employee->end_time ?: '17:00:00');
         $currentTime = Carbon::now();
         $isBeforeEndTime = $currentTime->format('H:i:s') < $endTime->format('H:i:s');
 
@@ -377,11 +377,19 @@ class AttendanceController extends Controller
         $records = [];
         foreach ($employees as $emp) {
             $att = Attendance::where('employee_id', $emp->id)->where('date', $date)->first();
+            $leave = null;
+            if (!$att) {
+                $leave = LeaveRequest::where('employee_id', $emp->id)
+                    ->where('status', 'disetujui')
+                    ->where('start_date', '<=', $date)
+                    ->where('end_date', '>=', $date)
+                    ->first();
+            }
             $records[] = [
                 'employee' => $emp,
-                'status' => $att ? $att->status : 'Tidak Masuk',
-                'check_in' => $att ? $att->check_in_time : '-',
-                'check_out' => $att ? $att->check_out_time : '-',
+                'status' => $att ? $att->status : ($leave ? $leave->type : 'Tidak Masuk'),
+                'check_in' => $att ? ($att->check_in_time ?: '-') : '-',
+                'check_out' => $att ? ($att->check_out_time ?: '-') : '-',
                 'is_late' => $att ? ($att->is_late ? 'Ya (Terlambat)' : 'Tepat Waktu') : '-',
                 'distance' => $att ? ($att->distance_meter . ' m') : '-',
             ];

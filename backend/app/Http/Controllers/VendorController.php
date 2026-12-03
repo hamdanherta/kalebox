@@ -13,13 +13,17 @@ class VendorController extends Controller
         $query = Vendor::query();
 
         if ($request->filled('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%')
-                  ->orWhere('vendor_code', 'like', '%' . $request->search . '%')
-                  ->orWhere('print_type', 'like', '%' . $request->search . '%');
+            $s = $request->search;
+            $query->where(function ($q) use ($s) {
+                $q->where('name', 'like', '%' . $s . '%')
+                  ->orWhere('vendor_code', 'like', '%' . $s . '%')
+                  ->orWhere('print_type', 'like', '%' . $s . '%');
+            });
         }
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => $query->orderBy('name')->paginate($request->get('per_page', 15)),
         ]);
     }
@@ -28,7 +32,18 @@ class VendorController extends Controller
     {
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => Vendor::orderBy('name')->get(),
+        ]);
+    }
+
+    public function show($vendor)
+    {
+        $vendor = $vendor instanceof Vendor ? $vendor : Vendor::findOrFail($vendor);
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'data' => $vendor,
         ]);
     }
 
@@ -43,7 +58,10 @@ class VendorController extends Controller
         ]);
 
         $count = Vendor::withTrashed()->count() + 1;
-        $code = 'VND-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+        do {
+            $code = 'VND-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+            $count++;
+        } while (Vendor::withTrashed()->where('vendor_code', $code)->exists());
 
         $vendor = Vendor::create([
             'vendor_code' => $code,
@@ -58,6 +76,7 @@ class VendorController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data vendor berhasil ditambahkan.',
             'data' => $vendor,
         ], 201);
@@ -81,6 +100,7 @@ class VendorController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data vendor berhasil diperbarui.',
             'data' => $vendor,
         ]);
@@ -94,6 +114,7 @@ class VendorController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data vendor berhasil dihapus.',
         ]);
     }

@@ -13,11 +13,13 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { Table, Pagination } from '../../components/common/Table';
 import { Skeleton } from '../../components/common/Skeleton';
 import EmptyState from '../../components/common/EmptyState';
+import { getImageUrl } from '../../utils/imageUrl';
 import {
   DollarSign,
   TrendingUp,
   TrendingDown,
   Plus,
+  Edit2,
   Trash2,
   FileText,
   Search,
@@ -35,8 +37,9 @@ export const FinancePage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
 
-  // Record modal
+  // Record / Edit modal
   const [recordModalOpen, setRecordModalOpen] = useState(false);
+  const [editingTrx, setEditingTrx] = useState(null);
   const [form, setForm] = useState({
     type: 'income',
     category: 'Penjualan Cetak Box',
@@ -46,6 +49,34 @@ export const FinancePage = () => {
   });
   const [proofFile, setProofFile] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const isIncomeType = (t) => ['income', 'pemasukan'].includes(String(t || '').toLowerCase());
+
+  const openCreateModal = () => {
+    setEditingTrx(null);
+    setProofFile(null);
+    setForm({
+      type: 'income',
+      category: 'Penjualan Cetak Box',
+      amount: '',
+      transaction_date: new Date().toISOString().substring(0, 10),
+      description: '',
+    });
+    setRecordModalOpen(true);
+  };
+
+  const openEditModal = (trx) => {
+    setEditingTrx(trx);
+    setProofFile(null);
+    setForm({
+      type: isIncomeType(trx.type) ? 'income' : 'expense',
+      category: trx.category || '',
+      amount: trx.amount || '',
+      transaction_date: trx.transaction_date ? String(trx.transaction_date).substring(0, 10) : new Date().toISOString().substring(0, 10),
+      description: trx.description || '',
+    });
+    setRecordModalOpen(true);
+  };
 
   // Delete dialog
   const [deleteDialog, setDeleteDialog] = useState({ isOpen: false, id: null, number: '' });
@@ -99,16 +130,25 @@ export const FinancePage = () => {
       formData.append('description', form.description);
       if (proofFile) formData.append('proof_file', proofFile);
 
-      const res = await api.post('/finance', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      let res;
+      if (editingTrx) {
+        formData.append('_method', 'PUT');
+        res = await api.post(`/finance/${editingTrx.id}`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+      } else {
+        res = await api.post('/finance', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+      }
 
-      if (res.data?.status === 'success') {
-        addToast('Transaksi keuangan berhasil dicatat!', 'success');
+      if (res.data?.success || res.data?.status === 'success') {
+        addToast(editingTrx ? 'Transaksi keuangan berhasil diperbarui!' : 'Transaksi keuangan berhasil dicatat!', 'success');
         setRecordModalOpen(false);
+        setEditingTrx(null);
         setProofFile(null);
         fetchSummary();
-        fetchTransactions();
+        fetchTransactions(meta.current_page);
       }
     } catch (err) {
       addToast(err.response?.data?.message || 'Gagal menyimpan transaksi', 'error');
@@ -132,7 +172,8 @@ export const FinancePage = () => {
     }
   };
 
-  const isOwner = role === 'owner';
+  const canDelete = role === 'owner';
+  const canEdit = ['owner', 'manager', 'keuangan'].includes(role);
 
   return (
     <div className="space-y-6 text-left">
@@ -152,7 +193,7 @@ export const FinancePage = () => {
           variant="primary"
           size="md"
           icon={Plus}
-          onClick={() => setRecordModalOpen(true)}
+          onClick={openCreateModal}
         >
           Catat Transaksi Kas
         </Button>
@@ -265,10 +306,12 @@ export const FinancePage = () => {
                 'Keterangan',
                 'Jumlah',
                 'Bukti',
-                ...(isOwner ? ['Aksi'] : []),
+                ...(canEdit ? ['Aksi'] : []),
               ]}
             >
-              {transactions.map((trx) => (
+              {transactions.map((trx) => {
+                const isInc = isIncomeType(trx.type);
+                return (
                 <tr key={trx.id} className="hover:bg-[#F0F6FB]/50 transition-colors">
                   <td className="py-4 px-6 font-mono font-bold text-[#004582] text-xs">
                     {trx.transaction_number}
@@ -277,8 +320,8 @@ export const FinancePage = () => {
                     {new Date(trx.transaction_date).toLocaleDateString('id-ID')}
                   </td>
                   <td className="py-4 px-6">
-                    <Badge variant={trx.type === 'income' ? 'success' : 'danger'} size="sm">
-                      {trx.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}
+                    <Badge variant={isInc ? 'success' : 'danger'} size="sm">
+                      {isInc ? 'Pemasukan' : 'Pengeluaran'}
                     </Badge>
                   </td>
                   <td className="py-4 px-6 text-xs font-semibold text-[#004582]">
@@ -288,38 +331,49 @@ export const FinancePage = () => {
                     {trx.description}
                   </td>
                   <td className={`py-4 px-6 font-extrabold text-sm ${
-                    trx.type === 'income' ? 'text-emerald-700' : 'text-rose-700'
+                    isInc ? 'text-emerald-700' : 'text-rose-700'
                   }`}>
-                    {trx.type === 'income' ? '+' : '-'}Rp {Number(trx.amount).toLocaleString('id-ID')}
+                    {isInc ? '+' : '-'}Rp {Number(trx.amount).toLocaleString('id-ID')}
                   </td>
                   <td className="py-4 px-6">
                     {trx.proof_file ? (
-                      <a href={trx.proof_file} target="_blank" rel="noreferrer" className="text-xs text-[#DE0E86] font-bold underline inline-flex items-center gap-1">
+                      <a href={getImageUrl(trx.proof_file)} target="_blank" rel="noreferrer" className="text-xs text-[#DE0E86] font-bold underline inline-flex items-center gap-1">
                         Lampiran <ExternalLink className="w-3 h-3" />
                       </a>
                     ) : (
                       <span className="text-slate-400 text-xs">-</span>
                     )}
                   </td>
-                  {isOwner && (
+                  {canEdit && (
                     <td className="py-4 px-6">
-                      <button
-                        onClick={() =>
-                          setDeleteDialog({
-                            isOpen: true,
-                            id: trx.id,
-                            number: trx.transaction_number,
-                          })
-                        }
-                        className="p-1.5 rounded-[10px] bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition-all"
-                        title="Hapus Transaksi (Owner)"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => openEditModal(trx)}
+                          className="p-1.5 rounded-[10px] bg-[#F0F6FB] text-[#004582] hover:bg-[#004582] hover:text-white transition-all"
+                          title="Edit Transaksi"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        {canDelete && (
+                          <button
+                            onClick={() =>
+                              setDeleteDialog({
+                                isOpen: true,
+                                id: trx.id,
+                                number: trx.transaction_number,
+                              })
+                            }
+                            className="p-1.5 rounded-[10px] bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition-all"
+                            title="Hapus Transaksi"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   )}
                 </tr>
-              ))}
+              ); })}
             </Table>
 
             <Pagination
@@ -331,11 +385,14 @@ export const FinancePage = () => {
         )}
       </Card>
 
-      {/* Record Transaction Modal */}
+      {/* Record / Edit Transaction Modal */}
       <Modal
         isOpen={recordModalOpen}
-        onClose={() => setRecordModalOpen(false)}
-        title="Catat Transaksi Keuangan"
+        onClose={() => {
+          setRecordModalOpen(false);
+          setEditingTrx(null);
+        }}
+        title={editingTrx ? `Edit Transaksi ${editingTrx.transaction_number}` : 'Catat Transaksi Keuangan'}
         maxWidth="max-w-md"
       >
         <form onSubmit={handleSaveTransaction} className="space-y-4 text-left">
@@ -399,7 +456,7 @@ export const FinancePage = () => {
             className="w-full"
             isLoading={isSubmitting}
           >
-            Simpan Transaksi Kas
+            {editingTrx ? 'Simpan Perubahan Transaksi' : 'Simpan Transaksi Kas'}
           </Button>
         </form>
       </Modal>

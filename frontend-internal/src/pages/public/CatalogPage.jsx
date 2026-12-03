@@ -8,6 +8,7 @@ import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import { Skeleton } from '../../components/common/Skeleton';
 import EmptyState from '../../components/common/EmptyState';
+import { getImageUrl } from '../../utils/imageUrl';
 import { Search, SlidersHorizontal, ArrowRight, Package } from 'lucide-react';
 
 export const CatalogPage = () => {
@@ -23,9 +24,9 @@ export const CatalogPage = () => {
   useEffect(() => {
     const fetchCategories = async () => {
       try {
-        const res = await api.get('/product-categories');
-        if (res.data?.status === 'success') {
-          setCategories(res.data.data || []);
+        const res = await api.get('/product-categories/all').catch(() => api.get('/product-categories'));
+        if (res.data?.success || res.data?.status === 'success') {
+          setCategories(res.data.data?.data || res.data.data || []);
         }
       } catch (err) {
         console.error('Failed to load categories', err);
@@ -40,20 +41,20 @@ export const CatalogPage = () => {
       try {
         let url = '/products?per_page=50';
         if (selectedCategory) {
-          url += `&category=${selectedCategory}`;
+          url += `&category=${encodeURIComponent(selectedCategory)}`;
         }
         if (searchQuery) {
           url += `&search=${encodeURIComponent(searchQuery)}`;
         }
         const res = await api.get(url);
-        if (res.data?.status === 'success') {
-          let list = res.data.data?.data || [];
+        if (res.data?.success || res.data?.status === 'success') {
+          let list = [...(res.data.data?.data || res.data.data || [])];
 
           // Client-side sort
           if (sortBy === 'price_asc') {
-            list.sort((a, b) => Number(a.base_price) - Number(b.base_price));
+            list.sort((a, b) => Number(a.unit_price ?? a.base_price ?? 0) - Number(b.unit_price ?? b.base_price ?? 0));
           } else if (sortBy === 'price_desc') {
-            list.sort((a, b) => Number(b.base_price) - Number(a.base_price));
+            list.sort((a, b) => Number(b.unit_price ?? b.base_price ?? 0) - Number(a.unit_price ?? a.base_price ?? 0));
           } else if (sortBy === 'name_asc') {
             list.sort((a, b) => a.name.localeCompare(b.name));
           } else if (sortBy === 'min_order') {
@@ -179,13 +180,14 @@ export const CatalogPage = () => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
           {products.map((prod) => {
-            const primaryImg = prod.images?.find((img) => img.is_primary)?.image_path || prod.images?.[0]?.image_path;
+            const rawImg = prod.cover_image || prod.images?.find((img) => img.is_primary)?.image_path || prod.images?.[0]?.image_path;
+            const primaryImg = rawImg ? getImageUrl(rawImg) : null;
             return (
               <Card key={prod.id} hover padding="p-5" className="flex flex-col justify-between">
                 <div className="space-y-4">
                   <div className="relative aspect-video w-full rounded-[24px] overflow-hidden bg-slate-100">
                     <img
-                      src={primaryImg || '/storage/products/sample_lunch_box.webp'}
+                      src={primaryImg || 'https://images.unsplash.com/photo-1589939705384-5185137a7f0f?q=80&w=600&auto=format&fit=crop'}
                       alt={prod.name}
                       className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
                       onError={(e) => {
@@ -212,7 +214,7 @@ export const CatalogPage = () => {
                     <div>
                       <p className="text-[11px] text-slate-400 font-medium">Mulai dari</p>
                       <p className="font-extrabold text-[#DE0E86] text-base">
-                        Rp {Number(prod.base_price).toLocaleString('id-ID')}
+                        Rp {Number(prod.unit_price ?? prod.base_price ?? 0).toLocaleString('id-ID')}
                         <span className="text-xs font-normal text-slate-500"> /pcs</span>
                       </p>
                     </div>

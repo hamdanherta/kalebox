@@ -16,6 +16,18 @@ class OrderDesign extends Model
         'status',
     ];
 
+    protected $appends = ['version', 'is_approved'];
+
+    public function getVersionAttribute()
+    {
+        return $this->version_number;
+    }
+
+    public function getIsApprovedAttribute()
+    {
+        return $this->status === 'disetujui';
+    }
+
     public function order()
     {
         return $this->belongsTo(Order::class);

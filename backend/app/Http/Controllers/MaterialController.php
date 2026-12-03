@@ -13,8 +13,11 @@ class MaterialController extends Controller
         $query = Material::with(['category', 'finishings', 'cuttings']);
 
         if ($request->filled('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%')
-                ->orWhere('material_code', 'like', '%' . $request->search . '%');
+            $s = $request->search;
+            $query->where(function ($q) use ($s) {
+                $q->where('name', 'like', '%' . $s . '%')
+                  ->orWhere('material_code', 'like', '%' . $s . '%');
+            });
         }
 
         if ($request->filled('category_id')) {
@@ -23,6 +26,7 @@ class MaterialController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => $query->orderBy('name')->paginate($request->get('per_page', 20)),
         ]);
     }
@@ -31,6 +35,7 @@ class MaterialController extends Controller
     {
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => Material::with(['category', 'finishings', 'cuttings'])->orderBy('name')->get(),
         ]);
     }
@@ -58,7 +63,10 @@ class MaterialController extends Controller
         ]);
 
         $count = Material::withTrashed()->count() + 1;
-        $code = 'BAH-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+        do {
+            $code = 'BAH-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+            $count++;
+        } while (Material::withTrashed()->where('material_code', $code)->exists());
 
         $material = Material::create([
             'material_code' => $code,
@@ -80,6 +88,7 @@ class MaterialController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data bahan berhasil ditambahkan.',
             'data' => $material->load(['category', 'finishings', 'cuttings']),
         ], 201);
@@ -90,6 +99,7 @@ class MaterialController extends Controller
         $material = $material instanceof Material ? $material : Material::findOrFail($material);
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => $material->load(['category', 'finishings', 'cuttings']),
         ]);
     }
@@ -138,6 +148,7 @@ class MaterialController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data bahan berhasil diperbarui.',
             'data' => $material->load(['category', 'finishings', 'cuttings']),
         ]);
@@ -151,6 +162,7 @@ class MaterialController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data bahan berhasil dihapus.',
         ]);
     }

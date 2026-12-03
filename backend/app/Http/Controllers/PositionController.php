@@ -17,6 +17,16 @@ class PositionController extends Controller
         ]);
     }
 
+    public function show($position)
+    {
+        $position = $position instanceof Position ? $position : Position::with('division')->withCount('employees')->findOrFail($position);
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'data' => $position,
+        ]);
+    }
+
     public function store(Request $request)
     {
         $request->validate([

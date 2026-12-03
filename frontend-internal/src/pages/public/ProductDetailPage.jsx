@@ -7,6 +7,7 @@ import Badge from '../../components/common/Badge';
 import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import { Skeleton } from '../../components/common/Skeleton';
+import { getImageUrl } from '../../utils/imageUrl';
 import {
   ArrowLeft,
   ShoppingBag,
@@ -41,32 +42,31 @@ export const ProductDetailPage = () => {
       try {
         const [prodRes, matRes, finRes, cutRes] = await Promise.all([
           api.get(`/products/${id}`),
-          api.get('/materials'),
-          api.get('/finishings'),
-          api.get('/cuttings'),
+          api.get('/materials/all').catch(() => api.get('/materials')),
+          api.get('/finishings/all').catch(() => api.get('/finishings')),
+          api.get('/cuttings/all').catch(() => api.get('/cuttings')),
         ]);
 
-        if (prodRes.data?.status === 'success') {
-          const prodData = prodRes.data.data;
+        if (prodRes.data?.success || prodRes.data?.status === 'success') {
+          const prodData = prodRes.data.data?.product || prodRes.data.data;
           setProduct(prodData);
-          setQuantity(prodData.min_order || 500);
-
-          const primaryImg = prodData.images?.find((img) => img.is_primary)?.image_path || prodData.images?.[0]?.image_path;
-          setActiveImage(primaryImg || '/storage/products/sample_lunch_box.webp');
-        }
-
-        if (matRes.data?.status === 'success') {
-          setMaterials(matRes.data.data || []);
-          if (matRes.data.data?.length > 0) {
-            setSelectedMaterial(matRes.data.data[0].id);
+          setQuantity(prodData?.min_order || 500);
+          if (prodData?.material_id) {
+            setSelectedMaterial(prodData.material_id);
           }
+
+          const rawImg = prodData?.cover_image || prodData?.images?.find((img) => img.is_primary)?.image_path || prodData?.images?.[0]?.image_path;
+          setActiveImage(rawImg ? getImageUrl(rawImg) : 'https://images.unsplash.com/photo-1589939705384-5185137a7f0f?q=80&w=800&auto=format&fit=crop');
         }
-        if (finRes.data?.status === 'success') {
-          setFinishings(finRes.data.data || []);
+
+        const unwrap = (r) => r?.data?.data?.data || r?.data?.data || [];
+        const matList = unwrap(matRes);
+        setMaterials(matList);
+        if (matList.length > 0) {
+          setSelectedMaterial((prev) => prev || matList[0].id);
         }
-        if (cutRes.data?.status === 'success') {
-          setCuttings(cutRes.data.data || []);
-        }
+        setFinishings(unwrap(finRes));
+        setCuttings(unwrap(cutRes));
       } catch (err) {
         console.error('Failed to load product details', err);
       } finally {
@@ -80,7 +80,7 @@ export const ProductDetailPage = () => {
   // Price Calculation Logic
   const calculatePrice = () => {
     if (!product) return { unitPrice: 0, totalPrice: 0 };
-    let base = Number(product.base_price) || 0;
+    let base = Number(product.unit_price ?? product.base_price ?? 0);
 
     const currentMat = materials.find((m) => m.id === Number(selectedMaterial));
     if (currentMat && currentMat.price_per_unit) {
@@ -182,17 +182,19 @@ export const ProductDetailPage = () => {
           {/* Thumbnails */}
           {product.images && product.images.length > 1 && (
             <div className="flex items-center gap-3 overflow-x-auto pb-2">
-              {product.images.map((img) => (
+              {product.images.map((img) => {
+                const imgUrl = getImageUrl(img.image_path);
+                return (
                 <button
                   key={img.id}
-                  onClick={() => setActiveImage(img.image_path)}
+                  onClick={() => setActiveImage(imgUrl)}
                   className={`w-20 h-20 rounded-[18px] overflow-hidden bg-white p-1 shadow-sm transition-all flex-shrink-0 ${
-                    activeImage === img.image_path ? 'ring-2 ring-[#DE0E86]' : 'opacity-70 hover:opacity-100'
+                    activeImage === imgUrl ? 'ring-2 ring-[#DE0E86]' : 'opacity-70 hover:opacity-100'
                   }`}
                 >
-                  <img src={img.image_path} alt="Thumb" className="w-full h-full object-cover rounded-[14px]" />
+                  <img src={imgUrl} alt="Thumb" className="w-full h-full object-cover rounded-[14px]" />
                 </button>
-              ))}
+              ); })}
             </div>
           )}
 
@@ -241,19 +243,19 @@ export const ProductDetailPage = () => {
             </p>
           </div>
 
-          {/* Dimensions info */}
+          {/* Product Spec Highlights */}
           <div className="bg-white p-5 rounded-[24px] shadow-card grid grid-cols-3 gap-4 text-center">
             <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase">Panjang</p>
-              <p className="text-base font-extrabold text-[#004582]">{product.default_length_cm || '-'} cm</p>
+              <p className="text-[11px] font-bold text-slate-400 uppercase">Kode Produk</p>
+              <p className="text-sm font-extrabold text-[#004582] font-mono">{product.product_code || '-'}</p>
             </div>
             <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase">Lebar</p>
-              <p className="text-base font-extrabold text-[#004582]">{product.default_width_cm || '-'} cm</p>
+              <p className="text-[11px] font-bold text-slate-400 uppercase">Bahan Default</p>
+              <p className="text-sm font-extrabold text-[#004582] truncate">{product.material?.name || 'Custom'}</p>
             </div>
             <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase">Tinggi</p>
-              <p className="text-base font-extrabold text-[#004582]">{product.default_height_cm || '-'} cm</p>
+              <p className="text-[11px] font-bold text-slate-400 uppercase">Harga Mulai</p>
+              <p className="text-sm font-extrabold text-[#DE0E86]">Rp {Number(product.unit_price ?? product.base_price ?? 0).toLocaleString('id-ID')}</p>
             </div>
           </div>
 
@@ -275,7 +277,7 @@ export const ProductDetailPage = () => {
               >
                 {materials.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({m.grammage} gsm) - {m.is_food_grade ? 'Food Grade' : 'Standard'}
+                    {m.name} {Number(m.price || m.price_per_unit || 0) > 0 ? `(Rp ${Number(m.price || m.price_per_unit).toLocaleString('id-ID')})` : ''}
                   </option>
                 ))}
               </Select>

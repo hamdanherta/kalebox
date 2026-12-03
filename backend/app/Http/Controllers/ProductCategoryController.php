@@ -20,6 +20,7 @@ class ProductCategoryController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => $categories,
         ]);
     }
@@ -28,7 +29,18 @@ class ProductCategoryController extends Controller
     {
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => ProductCategory::orderBy('name')->get(),
+        ]);
+    }
+
+    public function show($category)
+    {
+        $category = $category instanceof ProductCategory ? $category : ProductCategory::withCount('products')->findOrFail($category);
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'data' => $category,
         ]);
     }
 
@@ -39,7 +51,10 @@ class ProductCategoryController extends Controller
         ]);
 
         $count = ProductCategory::withTrashed()->count() + 1;
-        $code = 'KAT-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+        do {
+            $code = 'KAT-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+            $count++;
+        } while (ProductCategory::withTrashed()->where('category_code', $code)->exists());
 
         $category = ProductCategory::create([
             'category_code' => $code,
@@ -50,6 +65,7 @@ class ProductCategoryController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Kategori produk berhasil ditambahkan.',
             'data' => $category,
         ], 201);
@@ -69,6 +85,7 @@ class ProductCategoryController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Kategori produk berhasil diperbarui.',
             'data' => $category,
         ]);
@@ -80,6 +97,7 @@ class ProductCategoryController extends Controller
         if ($category->products()->count() > 0) {
             return response()->json([
                 'success' => false,
+                'status' => 'error',
                 'message' => 'Kategori tidak dapat dihapus karena masih digunakan oleh produk aktif.',
             ], 422);
         }
@@ -90,6 +108,7 @@ class ProductCategoryController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Kategori produk berhasil dihapus.',
         ]);
     }

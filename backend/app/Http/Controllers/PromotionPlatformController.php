@@ -83,8 +83,9 @@ class PromotionPlatformController extends Controller
     /**
      * Display the specified platform.
      */
-    public function show(PromotionPlatform $promotionPlatform)
+    public function show($id)
     {
+        $promotionPlatform = $id instanceof PromotionPlatform ? $id : PromotionPlatform::findOrFail($id);
         return response()->json([
             'status'  => 'success',
             'success' => true,

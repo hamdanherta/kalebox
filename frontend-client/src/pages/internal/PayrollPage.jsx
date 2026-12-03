@@ -70,7 +70,7 @@ export const PayrollPage = () => {
   const [deleteDialog, setDeleteDialog] = useState({ isOpen: false, id: null, name: '' });
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const isExecutive = ['owner', 'manager'].includes(role);
+  const isExecutive = ['owner', 'manager', 'keuangan'].includes(role);
 
   const fetchAuxData = async () => {
     if (!isExecutive) return;
@@ -248,9 +248,9 @@ export const PayrollPage = () => {
           <div className="w-16 h-16 rounded-full bg-rose-50 text-rose-500 mx-auto flex items-center justify-center">
             <Lock className="w-8 h-8" />
           </div>
-          <h2 className="text-xl font-extrabold text-[#004582]">Akses Terbatas (Khusus Owner & Manajer)</h2>
+          <h2 className="text-xl font-extrabold text-[#004582]">Akses Terbatas (Khusus Owner, Manajer & Keuangan)</h2>
           <p className="text-xs sm:text-sm text-slate-500 font-medium">
-            Modul Penggajian (Payroll) bersifat rahasia dan hanya dapat diakses oleh Owner dan Manajer Operasional.
+            Modul Penggajian (Payroll) bersifat rahasia dan hanya dapat diakses oleh Owner, Manajer Operasional, dan Tim Keuangan.
           </p>
           <Button variant="secondary" size="md" onClick={() => navigate('/internal/dasbor')}>
             Kembali ke Dasbor
@@ -595,7 +595,6 @@ export const PayrollPage = () => {
               currentPage={meta.current_page}
               lastPage={meta.last_page}
               totalItems={payrolls.length}
-              onPageChange={fetchPayrolls}
               onPageChange={(p) => fetchPayrolls(p)}
             />
           </>

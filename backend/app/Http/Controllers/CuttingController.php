@@ -17,6 +17,7 @@ class CuttingController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => $query->orderBy('name')->paginate($request->get('per_page', 20)),
         ]);
     }
@@ -25,7 +26,18 @@ class CuttingController extends Controller
     {
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'data' => Cutting::orderBy('name')->get(),
+        ]);
+    }
+
+    public function show($cutting)
+    {
+        $cutting = $cutting instanceof Cutting ? $cutting : Cutting::findOrFail($cutting);
+        return response()->json([
+            'success' => true,
+            'status' => 'success',
+            'data' => $cutting,
         ]);
     }
 
@@ -34,7 +46,10 @@ class CuttingController extends Controller
         $request->validate(['name' => 'required|string|max:255']);
 
         $count = Cutting::withTrashed()->count() + 1;
-        $code = 'CUT-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+        do {
+            $code = 'CUT-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+            $count++;
+        } while (Cutting::withTrashed()->where('cutting_code', $code)->exists());
 
         $cutting = Cutting::create([
             'cutting_code' => $code,
@@ -45,6 +60,7 @@ class CuttingController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data cutting berhasil ditambahkan.',
             'data' => $cutting,
         ], 201);
@@ -61,6 +77,7 @@ class CuttingController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data cutting berhasil diperbarui.',
             'data' => $cutting,
         ]);
@@ -74,6 +91,7 @@ class CuttingController extends Controller
 
         return response()->json([
             'success' => true,
+            'status' => 'success',
             'message' => 'Data cutting berhasil dihapus.',
         ]);
     }
