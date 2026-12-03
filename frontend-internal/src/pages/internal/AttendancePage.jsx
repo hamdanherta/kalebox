@@ -304,9 +304,10 @@ export const AttendancePage = () => {
                           onError={(e) => {
                             e.currentTarget.style.display = 'none';
                             e.currentTarget.nextElementSibling?.classList.remove('hidden');
+                            e.currentTarget.nextElementSibling?.classList.add('flex');
                           }}
                         />
-                        <div className="hidden w-full h-full flex items-center justify-center text-slate-400">
+                        <div className="hidden w-full h-full items-center justify-center text-slate-400">
                           <Camera className="w-4 h-4" />
                         </div>
                       </button>
